@@ -46,6 +46,7 @@ phylofoundry --dump_default_config > config.json
         "skip_clipkit": false,
         "no_asr": false,
         "iq_boot": 1000,
+        "combined_tree": false,
         "iqtree_bin": "iqtree"
     },
     "embeddings": {
@@ -196,6 +197,7 @@ phylofoundry --config config.json --workflow.start_at phylo --workflow.stop_afte
 | `skip_clipkit` | bool | `false` | Skip ClipKit trimming; use raw alignment for tree building |
 | `no_asr` | bool | `false` | Skip ancestral sequence reconstruction in IQ-TREE (saves memory/time) |
 | `iq_boot` | int | `1000` | Number of ultrafast bootstrap replicates |
+| `combined_tree` | bool | `false` | Combine all HMM hits across the entire run into a single unified tree |
 | `iqtree_bin` | string | `"iqtree"` | IQ-TREE binary name or full path (use `"iqtree2"` if installed as `iqtree2`) |
 
 ---

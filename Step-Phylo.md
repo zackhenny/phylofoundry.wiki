@@ -22,6 +22,22 @@ Input:  fasta_per_hmm/<HMM>.faa  (unaligned sequences)
 
 ---
 
+## Combined Tree Feature
+
+PhyloFoundry supports generating a **combined macro-tree** representing all sequences across all HMM families simultaneously. 
+
+By setting `phylo.combined_tree: true`, the pipeline will:
+1. Aggregate all sequences that passed the `hmmer` step filters across all HMM families.
+2. Drop duplicate sequences (if a sequence matched multiple HMMs).
+3. Generate a massive multi-family FASTA file.
+4. Align the massive set using MAFFT.
+5. Trim the massive alignment with ClipKit.
+6. Infer a unified phylogenetic tree.
+
+This is computationally intensive for large runs but is incredibly valuable for mapping the overarching divergence of many protein sub-families into a single conceptual framework. The output files are saved under `combined_all_hits.*` in the relevant alignment and tree directories.
+
+---
+
 ## Alignment
 
 ### Option A: Profile-Guided Alignment (`hmmalign`)

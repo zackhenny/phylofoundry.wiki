@@ -114,11 +114,18 @@ A pseudocount of 1e-6 is added to each frequency before computing to avoid log(0
 Users provide a TSV file mapping **tip names** (which must match the tree tip labels exactly) to **clade names**:
 
 ```
-clade_name    tip
-lowC          Genome1|prot001
-lowC          Genome2|prot004
-highC         Genome5|prot011
+clade_name	tip
+lowC	Genome1|prot001
+lowC	Genome2|prot004
+highC	Genome5|prot011
 ```
+
+**CRITICAL NOTE ON TIP ALIASING:** 
+Tree tip names are determined by the fasta sequences given to `iqtree`. 
+- If the HMM sequence source was from `hmmalign` (default), sequence IDs are piped: `genome|protein`.
+- If the HMM sequence was obtained during HMMER hit extraction, sequence IDs may contain tildes: `genome~protein`.
+
+To guarantee formatting parses correctly for `post`, explicitly check the names found in your generated `trees_iqtree/<HMM>.treefile` and ensure `clades.tsv` `tip` column uses the exact same `genome|protein` or `genome_protein` syntax seen on the tree branches.
 
 ### KL Pair Specification
 
