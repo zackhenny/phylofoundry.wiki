@@ -264,3 +264,70 @@ table = df.groupby(["hmm", "class"]).size().unstack(fill_value=0)
 - **ESM2**: Lin Z et al. (2023). Evolutionary-scale prediction of atomic-level protein structure with a language model. Science. 379(6637): 1123-1130.
 - **HyPhy**: Pond SLK et al. (2020). HyPhy 2.5 - A Customizable Platform for Evolutionary Hypothesis Testing. Molecular Biology and Evolution.
 - **DIAMOND**: Buchfink B et al. (2021). Sensitive protein alignments at tree-of-life scale using DIAMOND. Nature Methods.
+
+---
+
+## Codon Alignments & PAL2NAL
+
+### Q: PAL2NAL produces empty output files for all my HMMs. What's wrong?
+
+**A:** The most common cause is a **stop codon mismatch**. ClipKit removes terminal `*` characters from the protein alignment, but the CDS nucleotide file retains the stop codon (TAA/TAG/TGA). PAL2NAL verifies that the CDS translates to match the protein — when the protein has no stop but the CDS does, this verification fails silently (producing empty output with no error message).
+
+PhyloFoundry v0.1.0+ automatically handles this by stripping `*` from the protein alignment and trimming terminal stop codons from CDS before passing them to PAL2NAL. If you're still seeing empty output, check:
+
+1. **Are CDS files present** in `inputs.cds_dir` for the genomes in question?
+2. **Do CDS headers match protein headers?** Check the `cds_id_mode` setting and review warning messages in stderr.
+3. **Do the CDS translate correctly?** Some CDS files contain gene fragments or frameshifted sequences.
+
+### Q: I upgraded PhyloFoundry but still have empty codon alignments from a previous run. Do I need to re-run everything?
+
+**A:** No. Use `--start_at codon --stop_after codon --force` to only re-run the codon step with the new stop codon handling:
+
+```bash
+phylofoundry --config config.json --start_at codon --stop_after codon --force
+```
+
+---
+
+## ASR & Ancestral Embedding
+
+### Q: The combined UMAP shows ancestral sequences clustered in a single area. What does this mean?
+
+**A:** This is common and biologically meaningful. If most ancestral sequences cluster together (and separately from modern proteins), it suggests the ancestral protein occupied a **distinct functional space** that diversified into multiple modern forms. The ancestral cluster represents the "root" of the functional radiation.
+
+If ancestral sequences are scattered across modern clusters, it suggests the functional diversity already existed in the ancestors, and modern clades inherited rather than evolved their functional specialization.
+
+### Q: Why are some ancestral sequences labeled with `X` residues?
+
+**A:** `X` is substituted when the IQ-TREE `.state` file lacks a posterior probability for a particular site at a particular node. This can occur at:
+- Positions with many gaps in the alignment (ambiguous reconstruction)
+- Very deep nodes near the root (limited phylogenetic signal)
+- Sites where the substitution model assigns roughly equal probability to multiple amino acids
+
+These positions should be interpreted cautiously.
+
+---
+
+## Motif Scoring & Discovery
+
+### Q: How do I choose which motifs to score?
+
+**A:** Use motifs that are biologically important for your protein family. Good candidates include:
+- **Known active site sequences** (e.g., `HPEVY` for cytochrome c oxidase binuclear center)
+- **Conserved binding motifs** (e.g., `CXXC` for redox-active cysteines)
+- **Literature-reported variants** (e.g., both `HPEVY` and `HPEVF` to compare standard vs. novel)
+
+### Q: How do I choose `standard_clade` and `novel_clade` for motif discovery?
+
+**A:** First, run the pipeline through the `embed` step with HDBSCAN clustering enabled. Then inspect `summary/clade_assignment.tsv` and the UMAP clustered plot to identify which cluster IDs correspond to reference (well-characterized) and novel (understudied) groups. Use those integer IDs as `--standard-clade` and `--novel-clade`.
+
+### Q: Motif scoring runs very slowly or runs out of GPU memory. Why?
+
+**A:** Motif scoring and discovery require extracting full **attention matrices**, which scale as `O(seq_len²)` in GPU memory — much more expensive than embedding (which only requires the final-layer representations). For a 500-residue protein, the attention tensor is `(1, 33, 20, 502, 502)` ≈ 660 million float values.
+
+Solutions:
+- Reduce `batch_size` to `1` (attention extraction is already per-sequence)
+- Use a **smaller ESM model** (e.g., `esm2_t12_35M_UR50D`) for attention — attention patterns are surprisingly consistent across model sizes
+- Reduce `attention_layers` from 4 to 2 (fewer layers = less memory)
+- Fall back to CPU (`device: cpu`) — slower but unlimited memory
+
