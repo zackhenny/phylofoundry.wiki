@@ -391,3 +391,92 @@ For each HMM hit protein, PhyloFoundry extracts a window of **±N genes** (defau
 5. **Orders tracks by phylogeny** (from the IQ-TREE result for that HMM) for visual coherence
 
 The result is a publication-ready synteny diagram showing how gene neighborhoods for a given protein family compare across the tree of life.
+
+---
+
+## 11. Ancestral Sequence Reconstruction (ASR)
+
+### Historical Context
+
+Ancestral Sequence Reconstruction (ASR) was first proposed by **Pauling and Zuckerkandl (1963)** as a way to infer the amino acid sequences of proteins that existed in extinct ancestral organisms. Modern implementations use **maximum likelihood** or **Bayesian** methods to compute posterior probabilities for each amino acid at each alignment position at each internal node of a phylogenetic tree.
+
+### Marginal vs. Joint Reconstruction
+
+There are two approaches to ASR:
+
+| Method | Description | Use Case |
+|--------|-------------|----------|
+| **Marginal** | Independently reconstructs each site at each node by computing the marginal posterior probability | Default in IQ-TREE. More robust to uncertainty. **Used by PhyloFoundry.** |
+| **Joint** | Finds the single most probable set of ancestral sequences across all nodes simultaneously | Can give different results from marginal. More prone to model artifacts. |
+
+IQ-TREE uses the **Empirical Bayes marginal reconstruction** method, which:
+1. Fits the substitution model to the data (using the ML tree and alignment)
+2. Computes the posterior probability `P(state | data, model, tree)` for each amino acid at each site at each node
+3. Selects the most probable state as the point estimate
+
+### Confidence Assessment
+
+The `.state` file from IQ-TREE reports the full posterior probability distribution at each site. Positions where the most probable state has a posterior probability < 0.7 should be interpreted with caution — they may represent genuinely ambiguous reconstructions (e.g., rapidly evolving sites or positions near the root with limited phylogenetic signal).
+
+### Applications in PhyloFoundry
+
+PhyloFoundry uses reconstructed ancestral sequences for:
+- **Combined embedding**: Placing ancestral proteins alongside modern proteins in UMAP space to visualize evolutionary trajectories
+- **Motif scoring**: Comparing ESM-2 attention at functional motifs in ancestral vs. modern sequences to track how structural importance evolved
+- **Temporal analysis**: Identifying when functional changes occurred along the phylogeny (by comparing ancestral nodes at different depths)
+
+---
+
+## 12. Transformer Attention as a Structural Probe
+
+### Self-Attention in Protein Language Models
+
+ESM-2 uses **multi-head self-attention** — the same mechanism underlying GPT and other transformer architectures, but applied to protein sequences instead of natural language. For a sequence of length *L*:
+
+1. Each residue position is projected into **queries (Q)**, **keys (K)**, and **values (V)** via learned linear transformations
+2. The attention weight `A[i,j]` between positions *i* and *j* is computed as:
+
+```
+A[i,j] = softmax( Q_i · K_j / √d_k )
+```
+
+3. This produces an **L × L attention matrix** for each attention head in each layer
+4. ESM-2 (650M) has 33 layers × 20 attention heads = **660 attention matrices** per sequence
+
+### Biological Relevance of Attention Patterns
+
+Research has demonstrated that transformer attention patterns in protein language models encode biologically meaningful information (Rao et al., *Proceedings of NeurIPS*, 2020; Vig et al., *ICLR*, 2021):
+
+| Attention Pattern | Biological Correlate |
+|-------------------|---------------------|
+| **High column sum** (many residues attend to position *j*) | Position *j* is a structural or functional hub — often catalytic residues, metal-binding sites, or core hydrophobic residues |
+| **Symmetric attention** (A[i,j] ≈ A[j,i]) | Residues *i* and *j* are in **3D structural contact** |
+| **Long-range attention** (|i−j| > 12 with high weight) | Residues that are far in sequence but close in **tertiary structure** |
+| **Layer-specific patterns** | Early layers capture local motifs; later layers encode long-range and functional contacts |
+
+### PhyloFoundry's Use of Attention
+
+PhyloFoundry extracts attention weights for two purposes:
+
+#### Motif Scoring (Known Motifs)
+For a known motif (e.g., `HPEVY` at positions 380–384):
+1. Extract the attention matrix from the last *N* layers (default: 4)
+2. Average across all attention heads
+3. Sum the **column** at motif positions: `Σ_i A[i, motif_pos]`
+4. This "column sum" quantifies how much the **rest of the protein looks at the motif**
+5. Normalize by sequence length for cross-sequence comparability
+
+#### Motif Discovery (Novel Motifs)
+For comparing two groups of proteins:
+1. Compute the 1D **attention profile** for each sequence: `profile[j] = Σ_i A[i,j]`
+2. Average profiles within each HDBSCAN clade
+3. Compute the **attention delta**: `Δ[j] = novel_mean[j] - standard_mean[j]`
+4. Peaks in Δ identify positions where the novel clade has **uniquely high attention**
+5. Extract k-mers at peak positions as candidate motifs
+
+### Caveats
+
+- Attention weights are **not causal** — high attention at a position does not prove functional importance, but it is a strong correlate
+- The relationship between attention and structure is best calibrated for **globular proteins** (the training data distribution)
+- Results should be validated with structural analysis (e.g., AlphaFold prediction + ChimeraX visualization) and biochemical experiments
+

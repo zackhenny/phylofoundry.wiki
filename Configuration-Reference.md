@@ -103,6 +103,19 @@ phylofoundry --dump_default_config > config.json
         "enabled": false,
         "hyphy_bin": "hyphy",
         "hyphy_tests": "RELAX,aBSREL,MEME"
+    },
+    "motifs": {
+        "enabled": false,
+        "motif_list": [],
+        "attention_layers": 4
+    },
+    "discover": {
+        "enabled": false,
+        "standard_clade": null,
+        "novel_clade": null,
+        "kmer_size": 5,
+        "top_n_peaks": 20,
+        "attention_layers": 4
     }
 }
 ```
@@ -282,18 +295,67 @@ phylofoundry --config config.json --workflow.start_at phylo --workflow.stop_afte
 
 ---
 
+## Section: `motifs`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | bool | `false` | Enable ESM-2 attention-based motif scoring |
+| `motif_list` | list | `[]` | List of motif strings to score (e.g., `["HPEVY", "HPEVF"]`). Can also be a comma-separated string. |
+| `attention_layers` | int | `4` | Number of ESM-2 layers (from the last) to average attention weights over |
+
+**Quick enable via CLI**: `--motifs HPEVY,HPEVF` automatically sets `enabled: true` and populates `motif_list`.
+
+---
+
+## Section: `discover`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | bool | `false` | Enable unsupervised motif discovery |
+| `standard_clade` | int | `null` | HDBSCAN cluster ID for the reference (standard) clade |
+| `novel_clade` | int | `null` | HDBSCAN cluster ID for the novel (comparison) clade |
+| `kmer_size` | int | `5` | Length of k-mers to extract at attention peaks |
+| `top_n_peaks` | int | `20` | Number of top attention delta peaks to report |
+| `attention_layers` | int | `4` | Number of ESM-2 layers to average attention over |
+
+**Quick enable via CLI**: `--standard-clade 0 --novel-clade 1` automatically sets `enabled: true`.
+
+**Prerequisite**: The `embed` step must have been run with `cluster_embeddings: true` to produce `clade_assignment.tsv`, which is required for identifying which sequences belong to which clade.
+
+---
+
 ## Command-Line Overrides
 
-Individual config values can be overridden on the command line using dot notation:
+PhyloFoundry supports several CLI flags that override config values:
 
 ```bash
 phylofoundry \
   --config config.json \
-  --inputs.faa_dir /new/proteomes \
-  --resources.cpu 32 \
-  --phylo.mafft_mode linsi \
-  --embeddings.enabled true \
-  --embeddings.device cpu
+  --faa_dir /new/proteomes \
+  --hmm_dir /new/hmms \
+  --outdir /new/output \
+  --cpu 32 \
+  --start_at embed \
+  --stop_after phylo \
+  --force \
+  --combined \
+  --motifs HPEVY,HPEVF \
+  --standard-clade 0 \
+  --novel-clade 1
 ```
 
-This is useful for running slight variations without editing the JSON file.
+| Flag | Override | Description |
+|------|---------|-------------|
+| `--config` | — | Path to config JSON file |
+| `--dump_default_config` | — | Print default config and exit |
+| `--faa_dir` | `inputs.faa_dir` | Proteome directory or file |
+| `--hmm_dir` | `inputs.hmm_input` | HMM directory or file |
+| `--outdir` | `output.outdir` | Output directory |
+| `--cpu` | `resources.cpu` | Number of CPUs |
+| `--start_at` | `workflow.start_at` | Start pipeline at this step |
+| `--stop_after` | `workflow.stop_after` | Stop pipeline after this step |
+| `--force` | `workflow.force` | Overwrite existing outputs |
+| `--combined` | `phylo.combined_tree` | Enable combined tree from all HMMs |
+| `--motifs` | `motifs.motif_list` | Comma-separated motifs for attention scoring |
+| `--standard-clade` | `discover.standard_clade` | HDBSCAN cluster ID for reference clade |
+| `--novel-clade` | `discover.novel_clade` | HDBSCAN cluster ID for novel clade |

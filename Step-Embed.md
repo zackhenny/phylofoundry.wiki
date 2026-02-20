@@ -290,3 +290,44 @@ The file `embeddings/<HMM>.umap.clustered.png` shows the UMAP projection with po
 The file `embeddings/<HMM>.umap.png` shows the UMAP projection colored by user-provided clades (from `clades_tsv`) if available, or plain blue otherwise.
 
 Both plots are saved at 200 DPI resolution.
+
+---
+
+## Combined Ancestral + Modern Embedding
+
+After phylogenetic tree inference and ASR parsing (see [Step 10 & 11](Step-ASR-and-Motifs)), PhyloFoundry can embed **reconstructed ancestral sequences alongside modern proteins** in a single UMAP space. This reveals evolutionary trajectories in embedding space.
+
+### How It Works
+
+1. **Collects all modern sequences** from per-HMM FASTAs
+2. **Adds ancestral sequences** (from `fasta_per_hmm/<HMM>.ancestral_nodes.fasta`) with an `ANC|` prefix
+3. **Embeds the combined set** through ESM-2 using the same backend and model as the per-HMM embeddings
+4. **Runs UMAP and HDBSCAN** on the combined embedding matrix
+
+### UMAP Marker Distinction
+
+The combined UMAP plot uses distinct markers to differentiate sequence types:
+
+| Marker | Shape | Color (unclustered) | Description |
+|--------|-------|-------------------|-------------|
+| ● (circle, no edge) | Modern | Steel blue | Extant protein sequences from input proteomes |
+| ▲ (triangle, black edge) | Ancestral | Firebrick red | Reconstructed sequences from internal tree nodes |
+
+When HDBSCAN clustering is enabled, both marker types are colored by cluster assignment. Noise points (-1) are shown in light grey.
+
+### Output Files
+
+| File | Description |
+|------|-------------|
+| `embeddings/combined_with_ancestors.embeddings.npy` | Raw embedding matrix (modern + ancestral) |
+| `embeddings/combined_with_ancestors.umap.png` | UMAP scatter with modern/ancestral markers |
+| `embeddings/combined_with_ancestors.umap.clustered.png` | UMAP colored by HDBSCAN cluster |
+| `summary/clade_assignment.tsv` | Updated with combined entries (includes `type: modern/ancestral`) |
+
+### Ecological Interpretation
+
+- **Ancestral sequences clustering with a modern clade**: The ancestral protein already had that clade's functional profile
+- **Ancestral sequences between modern clades**: The ancestor was a "generalist" that later specialized
+- **Ancestral sequences forming their own cluster**: The ancestral function has no modern equivalent (function was lost or replaced)
+- **Trajectory from ancestral → modern**: Visualizes the evolutionary path through functional space
+

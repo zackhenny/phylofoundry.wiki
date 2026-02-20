@@ -35,13 +35,13 @@ Codon analyses require that homologous **codons** (not just residues) are aligne
 ### PAL2NAL Process
 
 ```bash
-pal2nal.pl protein.aln.faa cds_sequences.fna -output fasta > codon_alignment.fasta
+pal2nal.pl protein.aln.faa cds_sequences.fna -output fasta -nogap -nomismatch > codon_alignment.fasta
 ```
 
 PAL2NAL:
 1. Reads the protein multiple sequence alignment (`.faa`)
 2. Finds the corresponding CDS sequence in the nucleotide file for each sequence
-3. Verifies the CDS translates to match the protein sequence
+3. **Verifies the CDS translates to match the protein sequence** (this is the step that fails if stop codons mismatch)
 4. Maps each aligned amino acid back to its three-nucleotide codon
 5. Inserts three `---` gap characters wherever the protein alignment has a `-`
 6. Outputs a nucleotide alignment of codons
@@ -49,6 +49,45 @@ PAL2NAL:
 The result is a codon alignment where:
 - Each aligned column triplet encodes one codon
 - The alignment length is exactly 3× the protein alignment length (minus any columns lost)
+
+### Stop Codon Handling (Critical Fix)
+
+A common source of **silent PAL2NAL failures** (empty output, no error message) is stop codon mismatch:
+
+| Sequence Type | Contains Stop Codon? | After ClipKit Trimming |
+|--------------|---------------------|------------------------|
+| Protein (`.faa`) | Terminal `*` character | `*` is **removed** by ClipKit |
+| CDS (`.cds.fna`) | Terminal TAA/TAG/TGA codons | **Not affected** by ClipKit |
+
+When PAL2NAL verifies that the CDS translates to match the protein alignment, it encounters:
+- Protein alignment: `...MVKL` (no stop — ClipKit removed `*`)
+- CDS sequence: `...ATGGTGAAACTGTAA` (TAA stop codon present)
+
+The translation verification fails silently and PAL2NAL produces an empty output file.
+
+**PhyloFoundry's solution**: Before calling PAL2NAL, the `codon.py` module:
+
+1. **Strips `*` from the protein alignment** — removes trailing `*` and any internal `*` characters
+2. **Trims terminal stop codons from CDS** — removes the last 3 nucleotides if they are TAA, TAG, or TGA
+3. Writes cleaned sequences to **temporary files** that PAL2NAL can process
+4. Runs PAL2NAL with `-nogap -nomismatch` flags for additional robustness
+5. Validates that output is non-empty; warns and continues if PAL2NAL still fails
+6. **Cleans up temporary files** after completion
+
+```python
+# From codon.py — stop codon stripping
+def _strip_stop_from_protein(seq: str) -> str:
+    seq = seq.rstrip("-").rstrip("*").rstrip("-")
+    return seq.replace("*", "")
+
+def _trim_stop_codon_from_cds(seq: str) -> str:
+    seq = seq.rstrip()
+    if len(seq) >= 3 and seq[-3:].upper() in {"TAA", "TAG", "TGA"}:
+        return seq[:-3]
+    return seq
+```
+
+The `-nogap` flag tells PAL2NAL to tolerate gap characters in the protein alignment that don't correspond to CDS insertions. The `-nomismatch` flag tolerates minor sequence mismatches (e.g., X residues, ambiguous bases).
 
 ### Sequence ID Matching
 
