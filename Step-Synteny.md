@@ -70,6 +70,8 @@ PhyloFoundry:
 
 GFF3 files are parsed as plain text. CDS features are collected and searched for the focal protein ID in their attribute fields (`ID=`, `protein_id=`, `locus_tag=`). Protein sequences must be provided separately (from the proteome FASTAs) since GFF3 does not embed translations.
 
+> **Fallback behavior**: If both `gbk_dir` and `gff_dir` are provided, GenBank files are tried first. If the focal protein is not found in the GBK file, the GFF file is tried as fallback. This allows mixed annotation formats.
+
 ---
 
 ## Similarity Analysis
@@ -123,7 +125,9 @@ This ordering converts the synteny plot from a simple catalog of neighborhoods i
 
 ## Visualization: pyGenomeViz
 
-PhyloFoundry uses [pyGenomeViz](https://moshi4.github.io/pyGenomeViz/) to render the synteny plot.
+PhyloFoundry uses [pyGenomeViz](https://moshi4.github.io/pyGenomeViz/) to render the synteny plot. The implementation is compatible with both **v0.x** and **v1.0+** APIs — version detection is automatic.
+
+> **Note**: If you encounter import errors with pygenomeviz, ensure you have it installed: `pip install pygenomeviz` or `conda install -c conda-forge pygenomeviz`. Both v0.4.x and v1.0+ are supported.
 
 ### Track Structure
 

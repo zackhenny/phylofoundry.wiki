@@ -37,8 +37,8 @@ Inputs: Proteomes (.faa) + HMM Profiles (.hmm)
 │  STEP 4: embed     │   │  STEP 5: phylo               │
 │  (if enabled)      │   │  Align (MAFFT or hmmalign)   │
 │  ESM2 embeddings   │   │  Trim (ClipKit)               │
-│  PCA + UMAP         │   │  Tree inference (IQ-TREE)    │
-│  Clade dispersion  │   │  → trees_iqtree/<hmm>.treefile│
+│  PCA + UMAP plots  │   │  Tree inference (IQ-TREE)    │
+│  HDBSCAN clusters  │   │  → trees_iqtree/<hmm>.treefile│
 └────────────────────┘   └──────────────┬───────────────┘
                                         │
                             ┌───────────┴────────────┐
@@ -188,6 +188,8 @@ The `--force` flag can be applied to specific step ranges using `--start_at` and
 │   ├── HMM_NAME.pca.tsv            # PCA coordinates
 │   ├── HMM_NAME.pca.meta.json     # PCA metadata + variance explained
 │   ├── HMM_NAME.umap.tsv          # UMAP 2D coordinates
+│   ├── HMM_NAME.umap.png          # UMAP scatter plot
+│   ├── HMM_NAME.umap.clustered.png # UMAP colored by HDBSCAN cluster
 │   ├── HMM_NAME.dispersion.tsv    # Clade dispersion metrics
 │   └── HMM_NAME.vectors.tsv       # Full embedding vectors (if write_full_vectors=true)
 ├── synteny/                        # Synteny analysis
@@ -207,6 +209,7 @@ The `--force` flag can be applied to specific step ranges using `--start_at` and
     ├── resolved_config.json        # Exact config used (provenance)
     ├── hyphy/                      # Selection test results
     │   └── HMM_NAME.RELAX.json
+    ├── clade_assignment.tsv        # HDBSCAN cluster assignments (from embed step)
     └── post_scikitbio/             # Post-processing metrics
         ├── conservation.tsv        # Per-site conservation scores
         ├── kl_divergence.tsv       # Per-site KL divergence between clades

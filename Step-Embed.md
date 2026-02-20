@@ -17,8 +17,13 @@ Input:  fasta_per_hmm/<HMM>.faa (sequences from extract step)
          │     → embeddings/<HMM>.pca.tsv
          │     → embeddings/<HMM>.pca.meta.json
          │
-         ├── UMAP dimensionality reduction  
+         ├── UMAP dimensionality reduction + scatter plot
          │     → embeddings/<HMM>.umap.tsv
+         │     → embeddings/<HMM>.umap.png
+         │
+         ├── HDBSCAN clustering on raw embeddings
+         │     → embeddings/<HMM>.umap.clustered.png
+         │     → summary/clade_assignment.tsv
          │
          ├── Optional: clade dispersion in PCA space
          │     → embeddings/<HMM>.dispersion.tsv
@@ -238,3 +243,50 @@ Imagine running PhyloFoundry on **cytochrome c oxidase subunit A (CoxA)** across
 - A dispersed "intermediate" region containing **mixed functional types** or **recently diverged paralogs**
 
 Without embeddings, you'd need explicit functional annotation or active site profiling to identify these groups. With ESM2 embeddings, the functional diversity is immediately apparent from the geometric structure of the point cloud.
+
+---
+
+## HDBSCAN Clustering
+
+PhyloFoundry automatically clusters the raw embedding vectors using **HDBSCAN** (Hierarchical Density-Based Spatial Clustering of Applications with Noise). Unlike k-means, HDBSCAN does not require specifying the number of clusters in advance — it discovers them from the data density.
+
+### Configuration
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `embeddings.cluster_embeddings` | `true` | Enable/disable HDBSCAN clustering |
+| `embeddings.hdbscan_min_cluster_size` | `5` | Minimum number of points to form a cluster |
+
+### How It Works
+
+```python
+from sklearn.cluster import HDBSCAN
+clusterer = HDBSCAN(min_cluster_size=5)
+labels = clusterer.fit_predict(X)  # X: (n_sequences, 1280)
+```
+
+Points assigned label `-1` are classified as **noise** (not belonging to any cluster).
+
+### Output: `summary/clade_assignment.tsv`
+
+All cluster assignments across all HMMs are combined into a single TSV:
+
+| Column | Description |
+|--------|-------------|
+| `hmm` | HMM family name |
+| `protein` | Protein identifier |
+| `genome` | Source genome |
+| `cluster_id` | HDBSCAN cluster ID (-1 = noise) |
+| `taxonomy` | GTDB taxonomy (if available) |
+
+This file enables downstream analysis of which functional clusters span which taxonomic groups, and can serve as an automated alternative to manually defining the `clades_tsv`.
+
+### Cluster-Colored UMAP Plot
+
+The file `embeddings/<HMM>.umap.clustered.png` shows the UMAP projection with points colored by HDBSCAN cluster assignment. Noise points are colored light grey.
+
+### UMAP Scatter Plot
+
+The file `embeddings/<HMM>.umap.png` shows the UMAP projection colored by user-provided clades (from `clades_tsv`) if available, or plain blue otherwise.
+
+Both plots are saved at 200 DPI resolution.

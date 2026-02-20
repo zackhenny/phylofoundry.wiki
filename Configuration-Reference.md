@@ -58,7 +58,9 @@ phylofoundry --dump_default_config > config.json
         "repr_layer": null,
         "pooling": "mean",
         "pca_components": 3,
-        "write_full_vectors": false
+        "write_full_vectors": false,
+        "cluster_embeddings": true,
+        "hdbscan_min_cluster_size": 5
     },
     "post": {
         "enabled": false,
@@ -215,6 +217,8 @@ phylofoundry --config config.json --workflow.start_at phylo --workflow.stop_afte
 | `pooling` | string | `"mean"` | Pooling strategy. Only `"mean"` is currently implemented |
 | `pca_components` | int | `3` | Number of PCA dimensions to retain |
 | `write_full_vectors` | bool | `false` | Write full 1280-dim vectors to TSV (warning: very large files) |
+| `cluster_embeddings` | bool | `true` | Run HDBSCAN clustering on raw embedding vectors |
+| `hdbscan_min_cluster_size` | int | `5` | Minimum cluster size for HDBSCAN. Smaller values find more clusters |
 
 ---
 

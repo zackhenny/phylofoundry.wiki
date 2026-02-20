@@ -62,6 +62,10 @@ PhyloFoundry handles the common problem of protein and CDS IDs not matching exac
 
 PhyloFoundry also tries a few variants automatically (plain ID, split on `|`, replace `|` with `_`) to maximize the chance of ID matching across annotation formats.
 
+The CDS subset is written using the **same header names** as the protein alignment so that PAL2NAL can match sequences by name. This is critical — if the names don't match, PAL2NAL will produce empty output.
+
+> **Diagnostic logging**: If CDS files cannot be found for a genome, or if protein IDs cannot be matched to CDS headers, warning messages are printed to stderr with the specific genomes and IDs that failed. Check these messages to troubleshoot empty codon alignments.
+
 ### Output
 
 - `codon_alignments/<HMM>.cds.fna` — CDS subset (only sequences that could be matched)
@@ -259,3 +263,45 @@ Apparent positive selection (ω > 1) can be caused by:
 - Saturated (highly divergent) sequences where synonymous sites are randomized
 
 Always inspect the codon alignment manually for suspicious regions before interpreting HyPhy results.
+
+---
+
+## Troubleshooting: Empty Codon Alignments
+
+If `codon_alignments/<HMM>.codon.fasta` is empty or missing, check the following:
+
+### 1. CDS File Discovery
+
+PhyloFoundry searches `inputs.cds_dir` by trying multiple glob patterns based on the genome name:
+```
+{genome}*.fna, {genome}*.ffn, {genome_normalized}*.fna, etc.
+```
+
+If the genome column in hit tables has `.faa` extension (e.g., `genomeA.faa`), the code strips this to produce `genomeA` and searches for `genomeA*.fna`.
+
+**Fix**: Ensure your CDS filenames match your proteome filenames (minus the `.faa` suffix). E.g.:
+- Proteome: `genomeA.faa` → CDS: `genomeA.fna` or `genomeA.cds.fna`
+
+### 2. CDS Header Matching
+
+The protein alignment uses tip labels like `genomeA.faa|protein_A1`. The code extracts `protein_A1` (via `after_last_pipe` mode) and searches for it in the CDS FASTA headers. Additional fallback strategies include:
+- Substring matching (if `protein_A1` appears anywhere in a CDS header)
+- Suffix stripping (removing `_cds`, `_CDS`, `.cds`, `.p01`, `_1`)
+- Underscore replacement for pipe characters
+
+**Fix**: Ensure CDS headers contain the protein ID. Common working formats:
+```
+>protein_A1
+>genomeA_protein_A1
+>lcl|protein_A1
+```
+
+### 3. PAL2NAL Validation
+
+After running PAL2NAL, PhyloFoundry checks if the output file is non-empty. If empty, it:
+- Logs a warning with the HMM name
+- Removes the empty file so subsequent runs re-attempt it
+
+### 4. Minimum Sequence Count
+
+At least 3 CDS sequences must match for a codon alignment to be built. If fewer match, the HMM is skipped with a diagnostic message.
