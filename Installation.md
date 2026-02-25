@@ -42,7 +42,7 @@ The Conda environment installs:
 | `numpy` | conda-forge | — |
 | `scikit-learn` | conda-forge | — |
 | `umap-learn` | conda-forge | — |
-| `pygenomeviz` | pip | — |
+| `clinker-vis` | pip | — |
 
 Optional (GPU embeddings):
 - `pytorch` with CUDA — install separately following [pytorch.org](https://pytorch.org/) and your CUDA version
@@ -229,4 +229,7 @@ python -c "import umap; print('UMAP available')"
 # Test run with minimal data
 phylofoundry --help
 phylofoundry --dump_default_config
+
+# Optional: You can place pfam_scan.py in the project tree via Github:
+# https://github.com/aziele/pfam_scan
 ```

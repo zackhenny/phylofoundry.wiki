@@ -17,7 +17,8 @@ phylofoundry --dump_default_config > config.json
         "hmm_input": null,
         "cds_dir": null,
         "gtdb_dir": null,
-        "taxonomy_file": null
+        "taxonomy_file": null,
+        "pfam_dir": null
     },
     "output": {
         "outdir": null
@@ -80,19 +81,7 @@ phylofoundry --dump_default_config > config.json
         "prefer_best_hit": true,
         "protein_id_field": ["ID", "protein_id", "locus_tag"],
         "gene_label_field": ["gene", "product", "Name", "locus_tag"],
-        "output_format": "pdf",
-        "plot_height_per_track": 0.35,
-        "plot_width": 14,
-        "include_tree": true,
-        "tree_order": "ladderize",
-        "similarity": {
-            "method": "diamond",
-            "diamond_bin": "diamond",
-            "min_identity": 30,
-            "min_bitscore": 50,
-            "max_evalue": 1e-5,
-            "max_targets": 2000
-        }
+        "include_tree": true
     },
     "codon": {
         "enabled": false,
@@ -131,6 +120,7 @@ phylofoundry --dump_default_config > config.json
 | `cds_dir` | string | No | Directory of nucleotide CDS `.fna` files (one per genome). Required for `codon` step |
 | `gtdb_dir` | string | No | Directory containing GTDB-Tk summary TSVs (e.g., `gtdbtk.bac120.summary.tsv`) |
 | `taxonomy_file` | string | No | Custom taxonomy TSV with columns `genome` and `lineage` |
+| `pfam_dir` | string | No | Directory containing Pfam `.dat` and `.hmm` files for local annotation |
 
 **Proteome naming convention**: Each `.faa` filename should match the genome identifier used in annotation files. E.g., if `GCA_001234.faa` is your proteome, then GenBank file should be `GCA_001234.gbk`.
 
@@ -261,15 +251,7 @@ phylofoundry --config config.json --workflow.start_at phylo --workflow.stop_afte
 | `prefer_best_hit` | bool | `true` | Use `best_hits.competitive.tsv` rather than all filtered hits |
 | `protein_id_field` | list | `["ID","protein_id","locus_tag"]` | Annotation fields tried in order to match focal protein |
 | `gene_label_field` | list | `["gene","product","Name","locus_tag"]` | Annotation fields tried in order for gene labels |
-| `output_format` | string | `"pdf"` | Visualization format: `pdf`, `png`, `html` |
-| `plot_width` | float | `14` | Figure width in inches |
-| `plot_height_per_track` | float | `0.35` | Height per genome track in inches |
 | `include_tree` | bool | `true` | Order tracks by phylogenetic tree (if available) |
-| `tree_order` | string | `"ladderize"` | Tree ordering strategy |
-| `similarity.method` | string | `"diamond"` | Similarity method: `"diamond"` or `"mmseqs"` |
-| `similarity.min_identity` | float | `30` | Minimum % identity for homology links |
-| `similarity.min_bitscore` | float | `50` | Minimum bitscore for homology links |
-| `similarity.max_evalue` | float | `1e-5` | Maximum E-value for homology links |
 
 ---
 

@@ -35,7 +35,7 @@ Codon analyses require that homologous **codons** (not just residues) are aligne
 ### PAL2NAL Process
 
 ```bash
-pal2nal.pl protein.aln.faa cds_sequences.fna -output fasta -nogap -nomismatch > codon_alignment.fasta
+pal2nal.pl protein.aln.faa cds_sequences.fna -output fasta > codon_alignment.fasta
 ```
 
 PAL2NAL:
@@ -70,7 +70,7 @@ The translation verification fails silently and PAL2NAL produces an empty output
 1. **Strips `*` from the protein alignment** — removes trailing `*` and any internal `*` characters
 2. **Trims terminal stop codons from CDS** — removes the last 3 nucleotides if they are TAA, TAG, or TGA
 3. Writes cleaned sequences to **temporary files** that PAL2NAL can process
-4. Runs PAL2NAL with `-nogap -nomismatch` flags for additional robustness
+4. Runs PAL2NAL on the cleaned files
 5. Validates that output is non-empty; warns and continues if PAL2NAL still fails
 6. **Cleans up temporary files** after completion
 
@@ -86,8 +86,6 @@ def _trim_stop_codon_from_cds(seq: str) -> str:
         return seq[:-3]
     return seq
 ```
-
-The `-nogap` flag tells PAL2NAL to tolerate gap characters in the protein alignment that don't correspond to CDS insertions. The `-nomismatch` flag tolerates minor sequence mismatches (e.g., X residues, ambiguous bases).
 
 ### Sequence ID Matching
 

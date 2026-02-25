@@ -10,13 +10,13 @@ The synteny step visualizes the **genomic context** of HMM hit proteins across a
 Input:  summary/best_hits.competitive.tsv
         trees_iqtree/<HMM>.treefile  (for ordering tracks)
         synteny.gbk_dir or synteny.gff_dir  (genome annotations)
+        inputs.pfam_dir  (optional: for Pfam annotation)
          │
          ├── For each HMM:
          │     ├── Extract ±N gene neighborhoods from GBK/GFF
-         │     ├── Write neighborhood protein sequences → neighborhood_proteins.faa
-         │     ├── DIAMOND all-vs-all blastp → gene_similarity.tsv
-         │     ├── Order tracks by IQ-TREE phylogeny
-         │     └── Visualize with pyGenomeViz → synteny.<HMM>.pdf
+         │     ├── Extract sequences and annotate them via pfam_scan.py
+         │     ├── Generate standard GenBank clusters
+         │     └── Visualize using clinker → synteny.<HMM>.html
          │
          └── Output:  synteny/<HMM>/
 ```
@@ -74,31 +74,12 @@ GFF3 files are parsed as plain text. CDS features are collected and searched for
 
 ---
 
-## Similarity Analysis
+## Pfam Annotation
 
-After extracting neighborhoods, PhyloFoundry computes **all-vs-all protein similarity** across all neighborhoods for a given HMM. This establishes which genes in different genomes are likely homologous.
+If `inputs.pfam_dir` is defined in `config.json`, the pipeline extracts all local proteins (± 10 window size) into a multi-FASTA file to be annotated dynamically using `pfam_scan.py`.
 
-### DIAMOND blastp
-
-```bash
-diamond makedb --in neighborhood_proteins.faa --db diamond_db
-diamond blastp --query neighborhood_proteins.faa --db diamond_db \
-  --outfmt 6 qseqid sseqid pident bitscore evalue \
-  --out gene_similarity.tsv
-```
-
-Output is filtered by:
-- `min_identity` (default: 30%) — removes highly divergent or non-homologous pairs
-- `min_bitscore` (default: 50) — removes low-scoring alignments
-
-### Gene Unique IDs
-
-Each gene in the neighborhood is assigned a **unique identifier** structured as:
-```
-{genome}|{contig}|{protein_id}|{position_index}
-```
-
-This UID system allows the same protein ID to appear in multiple genomes without collision, and enables DIAMOND similarity results to be mapped back to specific track features for visualization.
+The annotation pipeline identifies domains overlapping the sequences using HMMER logic natively from the Pfam references (`.hmm`, `.dat`). 
+Upon identifying domains, it updates the GenBank cluster files sequentially with a modified `product` string containing the associated Pfam domains, which will be visible upon hovering in the interactive plot natively!
 
 ---
 
@@ -106,14 +87,7 @@ This UID system allows the same protein ID to appear in multiple genomes without
 
 One of the most powerful features of PhyloFoundry's synteny module is ordering the synteny tracks by the **IQ-TREE phylogenetic tree** inferred in Step 5.
 
-```python
-from Bio import Phylo
-t = Phylo.read(tree_fp, "newick")
-t.ladderize()
-leaves = [term.name for term in t.get_terminals()]
-```
-
-The track order follows the leaf order from a ladderized tree, so:
+The resulting `.gbk` files are grouped and ordered identically to their position descending from the tree, so:
 - **Genomes that are phylogenetically close** appear adjacent in the plot
 - **Conserved operons** show as straight horizontal bands
 - **Gene gains and losses** appear as discontinuities in the horizontal bands
@@ -123,44 +97,22 @@ This ordering converts the synteny plot from a simple catalog of neighborhoods i
 
 ---
 
-## Visualization: pyGenomeViz
+## Visualization: clinker
 
-PhyloFoundry uses [pyGenomeViz](https://moshi4.github.io/pyGenomeViz/) to render the synteny plot. The implementation is compatible with both **v0.x** and **v1.0+** APIs — version detection is automatic.
+PhyloFoundry uses **[clinker](https://github.com/gamcil/clinker)** to render the synteny plot. Clinker produces highly interactive HTML visualizations showing dynamically generated homology cluster alignments on the fly.
 
-> **Note**: If you encounter import errors with pygenomeviz, ensure you have it installed: `pip install pygenomeviz` or `conda install -c conda-forge pygenomeviz`. Both v0.4.x and v1.0+ are supported.
+> **Note**: If you encounter import errors with clinker, ensure you have it installed via PyPi: `pip install clinker-vis`!
 
 ### Track Structure
 
-Each genome gets one horizontal track:
-```python
-gv = GenomeViz(fig_width=14, fig_track_height=0.35, align_type="center")
-track = gv.add_feature_track(genome_name, track_length_bp)
-```
-
-### Gene Arrow Coloring
-
-| Color | Meaning |
-|-------|---------|
-| `tomato` (red) | Focal gene — the HMM target protein |
-| `skyblue` | Neighboring genes |
-
-### Homology Links
-
-Genes with ≥30% identity and ≥50-bit score are connected by **grey shaded links** between tracks. The link alpha (transparency) is 0.3 — lighter links indicate less prominent connections.
-
-```python
-gv.add_link(feature_A, feature_B, color="grey", alpha=0.3)
-```
+Each genome natively gets grouped as one horizontal track dynamically linked to its cluster homolog representations visually depicted via clustered colored features. You can click on the linked blocks to investigate homology alignments globally!
 
 ### Output Controls
 
 | Config key | Default | Description |
 |-----------|---------|-------------|
-| `plot_width` | 14 | Figure width in inches |
-| `plot_height_per_track` | 0.35 | Height per genome track in inches |
 | `max_hits_per_hmm` | 50 | Maximum genomes shown per HMM |
 | `dedup_by_genome` | true | Show best-scoring hit per genome |
-| `output_format` | `"pdf"` | Output format: `pdf`, `png`, `html` |
 | `window_genes` | 10 | Genes shown ±upstream/downstream |
 
 ---
@@ -169,9 +121,7 @@ gv.add_link(feature_A, feature_B, color="grey", alpha=0.3)
 
 | File | Description |
 |------|-------------|
-| `synteny/<HMM>/synteny.<HMM>.pdf` | Synteny visualization (publication-quality) |
-| `synteny/<HMM>/neighborhood_proteins.faa` | All protein sequences from all neighborhoods |
-| `synteny/<HMM>/gene_similarity.tsv` | DIAMOND all-vs-all results (cols: query, subject, %id, bitscore, evalue) |
+| `synteny/<HMM>/synteny.<HMM>.html` | Interactive Synteny visualization (clinker default output) |
 
 ---
 
@@ -193,3 +143,4 @@ In a study of terminal oxidase diversity:
 - CoxA proteins in *Candidatus Kariarchaeum* may cluster with CoxB and CoxC in a putative three-subunit oxidase operon
 - In other Asgard lineages, the same protein might be flanked by completely different genes
 - If CoxD (assembly factor) consistently co-occurs nearby, it suggests the assembly pathway is conserved even when the structural genes rearrange
+
