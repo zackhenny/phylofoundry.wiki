@@ -32,6 +32,10 @@ phylofoundry --dump_default_config > config.json
         "force": false,
         "hmm_manifest": null
     },
+    "hmmer": {
+        "run_scan": true,
+        "run_search": true
+    },
     "filtering": {
         "scores_tsv": null,
         "global_min_score": 25.0,
@@ -47,6 +51,8 @@ phylofoundry --dump_default_config > config.json
         "skip_clipkit": false,
         "no_asr": false,
         "iq_boot": 1000,
+        "use_hmmsearch_alignment": false,
+        "keep_all_hits": false,
         "combined_tree": false,
         "iqtree_bin": "iqtree"
     },
@@ -63,6 +69,11 @@ phylofoundry --dump_default_config > config.json
         "cluster_embeddings": true,
         "hdbscan_min_cluster_size": 5
     },
+    "curate": {
+        "enabled": false,
+        "use_treeshrink": true,
+        "use_esm_filter": true
+    },
     "post": {
         "enabled": false,
         "compute_conservation": false,
@@ -75,23 +86,50 @@ phylofoundry --dump_default_config > config.json
         "enabled": false,
         "gbk_dir": null,
         "gff_dir": null,
+        "genome_fasta_dir": null,
         "window_genes": 10,
         "max_hits_per_hmm": 50,
         "dedup_by_genome": true,
         "prefer_best_hit": true,
-        "protein_id_field": ["ID", "protein_id", "locus_tag"],
-        "gene_label_field": ["gene", "product", "Name", "locus_tag"],
+        "protein_id_field": [
+            "ID",
+            "protein_id",
+            "locus_tag"
+        ],
+        "gene_label_field": [
+            "gene",
+            "product",
+            "Name",
+            "locus_tag"
+        ],
+        "plot_width": 14,
         "include_tree": true
     },
     "codon": {
         "enabled": false,
+        "build_codon_alignments": false,
         "cds_id_mode": "after_last_pipe",
         "pal2nal_cmd": "pal2nal.pl"
     },
     "hyphy": {
         "enabled": false,
+        "run_hyphy": false,
         "hyphy_bin": "hyphy",
-        "hyphy_tests": "RELAX,aBSREL,MEME"
+        "hyphy_tests": "RELAX,aBSREL,MEME",
+        "hyphy_args": {
+            "MEME": [
+                "--branches",
+                "All"
+            ],
+            "aBSREL": [
+                "--branches",
+                "All"
+            ],
+            "RELAX": [
+                "--test",
+                "Test"
+            ]
+        }
     },
     "motifs": {
         "enabled": false,
@@ -100,8 +138,6 @@ phylofoundry --dump_default_config > config.json
     },
     "discover": {
         "enabled": false,
-        "standard_clade": null,
-        "novel_clade": null,
         "kmer_size": 5,
         "top_n_peaks": 20,
         "attention_layers": 4
@@ -225,6 +261,16 @@ phylofoundry --config config.json --workflow.start_at phylo --workflow.stop_afte
 
 ---
 
+## Section: `curate`
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | bool | `false` | Enable curation step |
+| `use_treeshrink` | bool | `true` | Use TreeShrink to identify and remove unusually long branches |
+| `use_esm_filter` | bool | `true` | Filter sequences lacking structural embedding proximity |
+
+---
+
 ## Section: `post`
 
 | Key | Type | Default | Description |
@@ -245,12 +291,14 @@ phylofoundry --config config.json --workflow.start_at phylo --workflow.stop_afte
 | `enabled` | bool | `false` | Enable synteny step |
 | `gbk_dir` | string | `null` | Path to directory of GenBank files |
 | `gff_dir` | string | `null` | Path to directory of GFF3 files (fallback if GBK not found) |
+| `genome_fasta_dir` | string | `null` | Path to genome FASTA files (used for translation fallback) |
 | `window_genes` | int | `10` | Genes to extract upstream and downstream of focal gene |
 | `max_hits_per_hmm` | int | `50` | Max genomes shown per HMM (to keep plots manageable) |
 | `dedup_by_genome` | bool | `true` | Show only best-scoring hit per genome |
 | `prefer_best_hit` | bool | `true` | Use `best_hits.competitive.tsv` rather than all filtered hits |
 | `protein_id_field` | list | `["ID","protein_id","locus_tag"]` | Annotation fields tried in order to match focal protein |
 | `gene_label_field` | list | `["gene","product","Name","locus_tag"]` | Annotation fields tried in order for gene labels |
+| `plot_width` | int | `14` | Figure width for pygenomeviz plots |
 | `include_tree` | bool | `true` | Order tracks by phylogenetic tree (if available) |
 
 ---
@@ -270,8 +318,10 @@ phylofoundry --config config.json --workflow.start_at phylo --workflow.stop_afte
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `enabled` | bool | `false` | Enable HyPhy selection tests |
+| `run_hyphy` | bool | `false` | Specify true to execute HyPhy |
 | `hyphy_bin` | string | `"hyphy"` | HyPhy binary name or full path |
 | `hyphy_tests` | string | `"RELAX,aBSREL,MEME"` | Comma-separated list of HyPhy tests to run |
+| `hyphy_args` | dict | `{...}` | Arguments mapped to each respective HyPhy test |
 
 **Available tests**: `RELAX`, `aBSREL`, `MEME`, `FEL`, `FUBAR`, `BUSTED` (any test supported by your installed HyPhy version).
 
@@ -294,8 +344,6 @@ phylofoundry --config config.json --workflow.start_at phylo --workflow.stop_afte
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `enabled` | bool | `false` | Enable unsupervised motif discovery |
-| `standard_clade` | int | `null` | HDBSCAN cluster ID for the reference (standard) clade |
-| `novel_clade` | int | `null` | HDBSCAN cluster ID for the novel (comparison) clade |
 | `kmer_size` | int | `5` | Length of k-mers to extract at attention peaks |
 | `top_n_peaks` | int | `20` | Number of top attention delta peaks to report |
 | `attention_layers` | int | `4` | Number of ESM-2 layers to average attention over |
