@@ -29,6 +29,10 @@ Input:  ESM-2 attention tensors (computed during discover/motif steps)
 
 ## Scientific Background
 
+The HA methodology implemented in PhyloFoundry is based on the work of **Nayar, Tartici & Altman (2025)**, who demonstrated that high-attention residues in ESM-2 correspond to structurally and functionally important positions that define protein families.
+
+> **Citation**: Nayar G, Tartici A, Altman RB (2025). Paying attention to attention: High attention sites as indicators of protein family and function in language models. *PLoS Computational Biology*, 21(7): e1013424. doi:[10.1371/journal.pcbi.1013424](https://doi.org/10.1371/journal.pcbi.1013424)
+
 ### Attention as Structural Proxy
 
 ESM-2's self-attention mechanism produces, at every layer and head, an **L × L attention matrix** for a protein of length *L*. Each entry `A[i,j]` represents how much residue *i* "attends to" residue *j* when computing its contextual representation.

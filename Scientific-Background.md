@@ -549,7 +549,9 @@ Research has demonstrated that attention patterns encode biologically meaningful
 
 ### High-Attention (HA) Site Calling
 
-PhyloFoundry implements a paper-inspired HA scoring system that collapses attention into per-residue "attention received" scores:
+PhyloFoundry implements the HA scoring system from **Nayar, Tartici & Altman (2025)**, which collapses attention into per-residue "attention received" scores:
+
+> **Citation**: Nayar G, Tartici A, Altman RB (2025). Paying attention to attention: High attention sites as indicators of protein family and function in language models. *PLoS Computational Biology*, 21(7): e1013424. doi:[10.1371/journal.pcbi.1013424](https://doi.org/10.1371/journal.pcbi.1013424)
 
 1. **Select layers**: By default, the **middle third** of transformer layers (layers 11–22 for 33-layer ESM-2).
 2. **Compute attention received**: For each position *j* and layer *l*, sum how much attention *j* receives from all other positions:
@@ -642,4 +644,5 @@ When publishing results generated with PhyloFoundry, cite the following tools:
 | **TreeCluster** | Balaban M et al. (2019). TreeCluster: Clustering biological sequences using phylogenetic trees. *PLoS ONE*, 14(8): e0221068. |
 | **TreeShrink** | Mai U, Mirarab S (2018). TreeShrink: fast and accurate detection of taxonomic errors. *BMC Genomics*, 19(Suppl 5): 272. |
 | **GTDB-Tk** | Chaumeil P-A, Mussig AJ, Hugenholtz P, Parks DH (2022). GTDB-Tk v2: memory friendly classification with the GTDB. *Bioinformatics*, 38(23): 5315–5316. |
+| **HA Sites** | Nayar G, Tartici A, Altman RB (2025). Paying attention to attention: High attention sites as indicators of protein family and function in language models. *PLoS Comput Biol*, 21(7): e1013424. |
 | **scikit-learn** | Pedregosa F et al. (2011). Scikit-learn: Machine Learning in Python. *JMLR*, 12: 2825–2830. |
