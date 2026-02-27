@@ -48,6 +48,20 @@ Optional (GPU embeddings):
 - `pytorch` with CUDA — install separately following [pytorch.org](https://pytorch.org/) and your CUDA version
 - `fair-esm` — install with `pip install fair-esm`
 
+### Optional Extras (via `pip install phylofoundry[...]`)
+
+PhyloFoundry uses optional dependency groups defined in `pyproject.toml`:
+
+| Extras Group | Command | Packages |
+|-------------|---------|----------|
+| `[all]` | `pip install -e ".[all]"` | Everything: scikit-bio, scikit-learn, umap-learn, torch, transformers, fair-esm, biopython, clinker-vis, pygenomeviz, matplotlib, scipy |
+| `[embed]` | `pip install -e ".[embed]"` | Embedding stack: scikit-learn, umap-learn, matplotlib, scipy, torch, transformers, fair-esm |
+| `[post]` | `pip install -e ".[post]"` | Post-processing: scikit-bio |
+| `[synteny]` | `pip install -e ".[synteny]"` | Synteny: clinker-vis, pygenomeviz, biopython, matplotlib |
+| `[attention]` | `pip install -e ".[attention]"` | HA LoC method: **pwlf**, scipy. Required for `ha.method: "loc"` |
+| `[review]` | `pip install -e ".[review]"` | Interactive curation: streamlit, bqplot |
+| `[test]` | `pip install -e ".[test]"` | Testing: pytest |
+
 ---
 
 ## Option B: Docker

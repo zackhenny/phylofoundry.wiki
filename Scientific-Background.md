@@ -553,6 +553,10 @@ PhyloFoundry implements the HA scoring system from **Nayar, Tartici & Altman (20
 
 > **Citation**: Nayar G, Tartici A, Altman RB (2025). Paying attention to attention: High attention sites as indicators of protein family and function in language models. *PLoS Computational Biology*, 21(7): e1013424. doi:[10.1371/journal.pcbi.1013424](https://doi.org/10.1371/journal.pcbi.1013424)
 
+Two methods are available:
+
+#### Method 1: Middle-Third Aggregation (Default)
+
 1. **Select layers**: By default, the **middle third** of transformer layers (layers 11–22 for 33-layer ESM-2).
 2. **Compute attention received**: For each position *j* and layer *l*, sum how much attention *j* receives from all other positions:
 
@@ -560,22 +564,67 @@ $$
 \text{AttentionReceived}^{(l)}_j = \sum_{h=1}^{H} \sum_{i=1}^{L} A_{ij}^{(l,h)}
 $$
 
-3. **Normalize per-layer**: L1-normalize each layer's attention-received vector.
+3. **Normalize per-layer**: L1-normalize each layer’s attention-received vector.
 4. **Aggregate across layers**: Compute the **median** (or mean) of normalized vectors across the layer range.
 5. **Call HA sites**: Select the top-*k* residues by score (percentile or top-k mode), with clamping between `min_sites` and `max_sites`.
 
-HA sites mark structurally/functionally important residues that the transformer model identifies as "hubs" receiving attention from many other positions.
+#### Method 2: Layer of Convergence (LoC)
 
-### HA-Enrichment in Motif Discovery
+The LoC method finds the single transformer layer where attention converges to a bimodal distribution — a small set of highly-attended residues and a large background. For each layer:
 
-When HA is enabled alongside motif discovery, PhyloFoundry performs alignment-aware HA enrichment analysis:
+1. **Normalize** the attention-received vector (using max or sum normalization)
+2. **Sort** the normalized scores in descending order
+3. **Fit a 2-segment piecewise-linear function** (PWLF) to the sorted scores:
 
+$$
+f(x) = \begin{cases}
+m_1 x + b_1 & \text{if } x \leq x_{\text{break}} \\
+m_2 x + b_2 & \text{if } x > x_{\text{break}}
+\end{cases}
+$$
+
+4. **Compute the angle θ** between the two segments:
+
+$$
+\theta = \arctan\left(\frac{m_2 - m_1}{1 + m_1 \cdot m_2}\right)
+$$
+
+5. **Select the LoC layer** as the layer where |θ − θₜₐᵣᵍᵉₜ| is minimized (default target: 90°).
+6. **Call HA sites**: All positions above the PWLF breakpoint (in rank order) are called as HA sites.
+
+The LoC method adapts to each protein's complexity — simple proteins may converge earlier while multi-domain proteins converge later.
+
+> **Citation**: Jekel CF, Venter G (2019). pwlf: A Python library for fitting 1D continuous piecewise linear functions. [https://github.com/cjekel/piecewise_linear_fit_py](https://github.com/cjekel/piecewise_linear_fit_py)
+
+### HA-Enrichment and Candidate Residue Scoring in Motif Discovery
+
+When HA is enabled alongside motif discovery, PhyloFoundry performs two complementary analyses:
+
+**HA-Enrichment Analysis**:
 1. Map ungapped HA positions to MSA columns
 2. Compute per-column HA fraction in focal clade and reference
 3. Score HA delta (focal − reference) and smooth with a sliding window
 4. Call HA hubs: contiguous regions where smoothed HA delta exceeds a threshold
 5. Apply Benjamini-Hochberg FDR correction
 6. Report HA-enriched hubs with per-hub HA density, mean gap fraction, and significance
+
+**Candidate Residue Scoring** (composite metric):
+For each MSA column, compute a composite score integrating three signals:
+
+$$
+\text{score} = w_{\delta} \cdot \max(\Delta_{\text{HA}}, 0) + w_{\text{shift}} \cdot s_{\text{AA}} + w_{\text{JS}} \cdot \text{JSD}(P \| Q)
+$$
+
+where:
+- Δₕₐ = fraction of focal clade with HA site at this column minus rest-of-tree fraction
+- sₐₐ = amino acid shift strength (0 or max consensus fraction) when consensus AA differs between clades
+- JSD = Jensen-Shannon divergence between focal and rest AA frequency distributions:
+
+$$
+\text{JSD}(P \| Q) = \frac{1}{2} \text{KL}(P \| M) + \frac{1}{2} \text{KL}(Q \| M), \quad M = \frac{1}{2}(P + Q)
+$$
+
+JSD is symmetric, bounded [0, 1], and always defined even with zero-mass amino acids via the mixture M.
 
 ### Motif Scoring with Attention
 
@@ -645,4 +694,5 @@ When publishing results generated with PhyloFoundry, cite the following tools:
 | **TreeShrink** | Mai U, Mirarab S (2018). TreeShrink: fast and accurate detection of taxonomic errors. *BMC Genomics*, 19(Suppl 5): 272. |
 | **GTDB-Tk** | Chaumeil P-A, Mussig AJ, Hugenholtz P, Parks DH (2022). GTDB-Tk v2: memory friendly classification with the GTDB. *Bioinformatics*, 38(23): 5315–5316. |
 | **HA Sites** | Nayar G, Tartici A, Altman RB (2025). Paying attention to attention: High attention sites as indicators of protein family and function in language models. *PLoS Comput Biol*, 21(7): e1013424. |
+| **PWLF** | Jekel CF, Venter G (2019). pwlf: A Python library for fitting 1D continuous piecewise linear functions. GitHub. |
 | **scikit-learn** | Pedregosa F et al. (2011). Scikit-learn: Machine Learning in Python. *JMLR*, 12: 2825–2830. |

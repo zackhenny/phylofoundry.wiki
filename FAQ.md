@@ -363,7 +363,21 @@ If you want to compare only **two specific clades**, you can set both `standard_
 
 ### Q: Which layer range should I use for HA analysis?
 
-**A:** The default `"middle"` mode (middle third of layers, ~layers 11–22 for 33-layer ESM-2) is recommended. Early layers capture short-range patterns while late layers encode highly abstract functional information. The middle third captures structural contacts most reliably. If you want fine-grained control, use `"range"` mode with explicit `layer_start`/`layer_end`.
+**A:** The default `"middle"` mode (middle third of layers, ~layers 11–22 for 33-layer ESM-2) is recommended for first-pass analysis. The `"loc"` (Layer of Convergence) mode is data-driven — it uses piecewise-linear fitting (PWLF) to find the single layer per sequence where attention converges from diffuse to concentrated. Use `"loc"` when:
+- Working with multi-domain proteins that may converge at different layers
+- You want adaptive per-sequence calling rather than a fixed layer range
+- You’re publishing and want to report the LoC layer for each sequence
+
+Note that `"loc"` requires the `pwlf` package: `pip install phylofoundry[attention]`.
+
+### Q: What are candidate residues and how do they differ from HA hubs?
+
+**A:** Candidate residues and HA hubs both identify structurally interesting positions, but use different scoring:
+
+- **HA hubs** are contiguous regions where the focal clade has significantly more HA sites than the rest (smoothed HA delta > threshold). Pure attention-based.
+- **Candidate residues** integrate three orthogonal signals into a composite score: HA delta, amino acid shift strength (whether the consensus AA changes between clades), and Jensen-Shannon divergence (how different the AA distributions are). This combined approach better identifies positions that are both structurally important *and* biochemically substituted.
+
+Candidate residue scoring is enabled by default when HA is available (`discover.candidates.enabled: true`).
 
 ---
 

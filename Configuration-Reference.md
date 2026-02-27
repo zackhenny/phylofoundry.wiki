@@ -139,6 +139,7 @@ phylofoundry --dump_default_config > config.json
     },
     "ha": {
         "enabled": false,
+        "method": "middle",
         "layer_mode": "middle",
         "layer_start": null,
         "layer_end": null,
@@ -147,7 +148,10 @@ phylofoundry --dump_default_config > config.json
         "percentile": 0.05,
         "topk": 20,
         "min_sites": 8,
-        "max_sites": 60
+        "max_sites": 60,
+        "loc_norm_mode": "max",
+        "loc_theta_target_deg": 90,
+        "loc_break_adjust": -1
     },
     "motifs": {
         "enabled": false,
@@ -165,7 +169,17 @@ phylofoundry --dump_default_config > config.json
         "use_ha": false,
         "ha_window": 9,
         "ha_delta_min": 0.2,
-        "ha_gap_frac_max": 0.6
+        "ha_gap_frac_max": 0.6,
+        "candidates": {
+            "enabled": true,
+            "min_delta_ha": 0.1,
+            "min_cons_frac": 0.6,
+            "max_gap_frac": 0.6,
+            "w_delta_ha": 1.0,
+            "w_aa_shift": 1.0,
+            "w_js": 0.5,
+            "top_n": 200
+        }
     }
 }
 ```
@@ -446,20 +460,26 @@ The `label_mode` controls how branches are labeled:
 
 ## Section: `ha`
 
-High-Attention site analysis settings. See [Step HA Sites](Step-HA-Sites) for full documentation.
+High-Attention site analysis settings. PhyloFoundry supports two HA methods: the default **middle-third** layer aggregation, and the data-driven **LoC** (Layer of Convergence) method that uses piecewise-linear fitting to find the optimal layer per sequence. See [Step HA Sites](Step-HA-Sites) for full documentation.
 
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `enabled` | bool | `false` | Enable HA site computation |
-| `layer_mode` | string | `"middle"` | Layer range selection: `"middle"` (middle third) or `"range"` (explicit) |
-| `layer_start` | int or null | `null` | Start layer (0-indexed, inclusive). Required if `layer_mode="range"` |
-| `layer_end` | int or null | `null` | End layer (0-indexed, exclusive). Required if `layer_mode="range"` |
-| `agg` | string | `"median"` | Aggregation across layers: `"median"` or `"mean"` |
-| `call_mode` | string | `"percentile"` | Site selection: `"percentile"` or `"topk"` |
-| `percentile` | float | `0.05` | Fraction of positions to select (top N%) |
-| `topk` | int | `20` | Fixed number of top positions (used when `call_mode="topk"`) |
-| `min_sites` | int | `8` | Minimum number of HA sites per sequence |
-| `max_sites` | int | `60` | Maximum number of HA sites per sequence |
+| Key | Type | Default | Options | Description |
+|-----|------|---------|---------|-------------|
+| `enabled` | bool | `false` | `true`, `false` | Enable HA site computation |
+| `method` | string | `"middle"` | `"middle"`, `"loc"` | HA algorithm: `"middle"` uses middle-third layer aggregation; `"loc"` uses Layer-of-Convergence piecewise-linear fitting |
+| `layer_mode` | string | `"middle"` | `"middle"`, `"range"` | Layer range selection (only for `method="middle"`): `"middle"` selects the middle third; `"range"` uses explicit `layer_start`/`layer_end` |
+| `layer_start` | int or null | `null` | 0–32 | Start layer (0-indexed, inclusive). Required if `layer_mode="range"` |
+| `layer_end` | int or null | `null` | 1–33 | End layer (0-indexed, exclusive). Required if `layer_mode="range"` |
+| `agg` | string | `"median"` | `"median"`, `"mean"` | Aggregation across layers (only for `method="middle"`) |
+| `call_mode` | string | `"percentile"` | `"percentile"`, `"topk"` | Site selection mode (only for `method="middle"`) |
+| `percentile` | float | `0.05` | 0.0–1.0 | Fraction of positions to select (top N%) |
+| `topk` | int | `20` | Positive integer | Fixed number of top positions (used when `call_mode="topk"`) |
+| `min_sites` | int | `8` | Positive integer | Minimum number of HA sites per sequence |
+| `max_sites` | int | `60` | Positive integer | Maximum number of HA sites per sequence |
+| `loc_norm_mode` | string | `"max"` | `"max"`, `"sum"` | Normalization for LoC: `"max"` scales to [0,1]; `"sum"` is L1 normalization. Only used when `method="loc"` |
+| `loc_theta_target_deg` | float | `90` | 0–180 | Target angle (degrees) between the two PWLF segments. 90° = sharp elbow. Only used when `method="loc"` |
+| `loc_break_adjust` | int | `-1` | Any integer | Offset applied to the PWLF breakpoint rank. Negative = more conservative (fewer sites). Only used when `method="loc"` |
+
+> **Note**: The `loc` method requires the `pwlf` package. Install with `pip install phylofoundry[attention]`.
 
 ---
 
@@ -478,18 +498,33 @@ High-Attention site analysis settings. See [Step HA Sites](Step-HA-Sites) for fu
 
 ## Section: `discover`
 
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| `enabled` | bool | `false` | Enable unsupervised motif discovery |
-| `standard_clade` | string or int | `null` | Manually specify reference clade ID/name. If `null`, uses 1-vs-all strategy. |
-| `novel_clade` | string or int | `null` | Manually specify focal (novel) clade ID/name. If `null`, uses 1-vs-all strategy. |
-| `kmer_size` | int | `5` | Length of k-mers to extract at attention peaks |
-| `top_n_peaks` | int | `20` | Number of top attention delta peaks to report |
-| `attention_layers` | int | `4` | Number of ESM-2 layers to average attention over |
-| `use_ha` | bool | `false` | Enable HA-enrichment analysis alongside motif discovery |
-| `ha_window` | int | `9` | Sliding window size for HA delta smoothing |
-| `ha_delta_min` | float | `0.2` | Minimum smoothed HA delta to call an HA hub |
-| `ha_gap_frac_max` | float | `0.6` | Maximum gap fraction to retain an HA hub |
+| Key | Type | Default | Options | Description |
+|-----|------|---------|---------|-------------|
+| `enabled` | bool | `false` | `true`, `false` | Enable unsupervised motif discovery |
+| `standard_clade` | string/int | `null` | Clade ID/name or `null` | Manually specify reference clade. `null` = 1-vs-all mode. |
+| `novel_clade` | string/int | `null` | Clade ID/name or `null` | Manually specify focal clade. `null` = 1-vs-all mode. |
+| `kmer_size` | int | `5` | Positive integer | Length of k-mers to extract at attention peaks |
+| `top_n_peaks` | int | `20` | Positive integer | Number of top attention delta peaks to report |
+| `attention_layers` | int | `4` | Positive integer | Number of ESM-2 layers to average attention over |
+| `use_ha` | bool | `false` | `true`, `false` | Enable HA-enrichment analysis alongside motif discovery |
+| `ha_window` | int | `9` | Positive odd integer | Sliding window size for HA delta smoothing |
+| `ha_delta_min` | float | `0.2` | 0.0–1.0 | Minimum smoothed HA delta to call an HA hub |
+| `ha_gap_frac_max` | float | `0.6` | 0.0–1.0 | Maximum gap fraction to retain an HA hub |
+
+### `discover.candidates` Subsection
+
+Candidate residue scoring integrates HA enrichment, amino acid shifts, and Jensen-Shannon divergence into a single composite score per MSA column. See [Candidate Residue Scoring](Step-ASR-and-Motifs#candidate-residue-scoring) for full algorithm details.
+
+| Key | Type | Default | Options | Description |
+|-----|------|---------|---------|-------------|
+| `enabled` | bool | `true` | `true`, `false` | Enable candidate residue scoring. **On by default** when HA is available. |
+| `min_delta_ha` | float | `0.1` | 0.0–1.0 | Minimum HA delta to pass gating |
+| `min_cons_frac` | float | `0.6` | 0.0–1.0 | Minimum consensus fraction for AA shift detection |
+| `max_gap_frac` | float | `0.6` | 0.0–1.0 | Maximum allowed gap fraction at a column |
+| `w_delta_ha` | float | `1.0` | ≥ 0 | Weight for HA delta in composite score |
+| `w_aa_shift` | float | `1.0` | ≥ 0 | Weight for AA shift strength in composite score |
+| `w_js` | float | `0.5` | ≥ 0 | Weight for Jensen-Shannon divergence in composite score |
+| `top_n` | int | `200` | Positive integer | Max candidate residues to report per clade |
 
 ### Discovery Modes
 

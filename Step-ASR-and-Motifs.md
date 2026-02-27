@@ -322,30 +322,157 @@ Output files are written to `discover/<HMM>.ha_enrichment.tsv` and `discover/<HM
 
 ---
 
-## Configuration Reference (New Sections)
+## Candidate Residue Scoring
+
+When `discover.candidates.enabled: true` (which is the default), the discover step performs a more sophisticated **per-MSA-column analysis** that integrates three orthogonal signals to identify residues that are both structurally important and biochemically divergent. This goes beyond simple HA enrichment by scoring each alignment column using a composite metric.
+
+### Scientific Background: Combining Structural and Sequence Signals
+
+The candidate residue scoring system was designed to address a fundamental limitation of attention-only analysis: high attention at a position tells you the transformer considers it important, but not *why*. By combining attention divergence with amino acid distribution analysis and Jensen-Shannon divergence, the system identifies positions that are:
+
+1. **Structurally differentiated** — the focal clade has more HA sites at this position (delta_HA > 0)
+2. **Biochemically substituted** — the consensus amino acid differs between clades (AA shift)
+3. **Distributionally divergent** — the amino acid frequency distributions differ between clades (JS divergence)
+
+### The Composite Scoring Formula
+
+For each MSA column and each focal clade, the candidate score is:
+
+```
+candidate_score = w_delta_ha × max(delta_HA, 0)
+                + w_aa_shift × aa_shift_strength
+                + w_js × JS_divergence
+```
+
+where:
+
+| Component | Description | Range |
+|-----------|-------------|-------|
+| **delta_HA** | Fraction of focal clade sequences with an HA site at this column minus the fraction in all other clades. Clamped at 0 (only positive deltas score). | [0, 1] |
+| **aa_shift_strength** | `max(focal_cons_frac, rest_cons_frac)` when the consensus amino acid differs between clades and both consensus fractions ≥ `min_cons_frac`. Otherwise 0. This rewards high-confidence amino acid substitutions. | [0, 1] |
+| **JS_divergence** | Jensen-Shannon divergence between the amino acid frequency distributions of the focal clade and the rest. Measures how different the two distributions are while being symmetric and bounded. | [0, 1] |
+
+### Jensen-Shannon Divergence
+
+The JS divergence between two amino acid distributions *P* (focal) and *Q* (rest) is:
+
+```
+JSD(P ‖ Q) = ½ KL(P ‖ M) + ½ KL(Q ‖ M)
+
+where M = ½(P + Q)
+
+KL(A ‖ B) = Σ_a  A(a) × log₂( A(a) / B(a) )
+```
+
+JSD is preferred over raw KL divergence because:
+- It is **symmetric**: JSD(P‖Q) = JSD(Q‖P)
+- It is **bounded**: 0 ≤ JSD ≤ 1 (when using log₂)
+- It is always **defined**: even when one distribution has zero mass at some amino acids (via the mixture M)
+
+### Gating Criteria
+
+Before scoring, columns are filtered by:
+
+| Gate | Config Key | Default | Description |
+|------|-----------|---------|-------------|
+| Min delta HA | `min_delta_ha` | `0.1` | Column must have at least this much HA enrichment in the focal clade |
+| Min consensus fraction | `min_cons_frac` | `0.6` | At least one clade must have a consensus amino acid with ≥ 60% frequency |
+| Max gap fraction | `max_gap_frac` | `0.6` | Columns with > 60% gaps across all sequences are discarded |
+
+Only columns passing all gates are scored and ranked.
+
+### Candidate Regions
+
+After scoring individual columns, contiguous high-scoring columns are merged into **candidate regions**:
+
+- Adjacent columns (no gaps between them) with scores above `min_delta_ha` are merged
+- Each region reports its start/end columns, width, mean delta, min q-value, mean JS divergence, gap fraction, and the consensus sequence
+- The top 5 highest-scoring individual sites within each region are listed
+
+### Output Files
+
+| File | Description |
+|------|-------------|
+| `discover/<HMM>.candidate_residues.tsv` | Per-column candidate scores (top `top_n` per clade) |
+| `discover/<HMM>.candidate_regions.tsv` | Merged contiguous candidate regions |
+
+### Candidate Residue Columns
+
+| Column | Description |
+|--------|-------------|
+| `hmm` | HMM family name |
+| `clade_id` | Focal clade (HDBSCAN cluster ID) |
+| `msa_col` | 0-based MSA column index |
+| `f_clade_ha` | Fraction of focal clade sequences with HA at this column |
+| `f_rest_ha` | Fraction of rest-of-tree sequences with HA at this column |
+| `delta_ha` | HA delta (f_clade - f_rest) |
+| `pval` | Fisher's exact test p-value |
+| `qval` | BH FDR-corrected q-value |
+| `clade_consensus_aa` | Consensus amino acid in the focal clade |
+| `clade_cons_frac` | Frequency of the consensus AA in the focal clade |
+| `rest_consensus_aa` | Consensus amino acid in all other sequences |
+| `rest_cons_frac` | Frequency of the consensus AA in the rest |
+| `aa_shift` | 1 if consensus amino acid differs between clades (and both ≥ min_cons_frac), 0 otherwise |
+| `js_div` | Jensen-Shannon divergence between AA distributions |
+| `gap_frac_all` | Fraction of gaps at this column across all sequences |
+| `candidate_score` | Composite score (weighted sum of delta, shift, JSD) |
+
+### Candidate Region Columns
+
+| Column | Description |
+|--------|-------------|
+| `hmm` | HMM family name |
+| `clade_id` | Focal clade |
+| `start_col` | Start MSA column |
+| `end_col` | End MSA column |
+| `width` | Number of columns |
+| `delta_ha_mean` | Mean HA delta across the region |
+| `qval_min` | Minimum FDR q-value in the region |
+| `js_div_mean` | Mean JS divergence |
+| `consensus_region` | Consensus amino acid sequence |
+| `gap_frac_mean` | Mean gap fraction |
+| `top_sites` | Comma-separated list of the top 5 highest-scoring column indices |
+
+---
+
+## Configuration Reference (Motifs & Discover)
 
 ### `motifs` Section
 
-| Key | Default | Description |
-|-----|---------|-------------|
-| `motifs.enabled` | `false` | Enable the motif attention scoring step |
-| `motifs.motif_list` | `[]` | List of motif strings to score (e.g., `["HPEVY", "HPEVF"]`) |
-| `motifs.attention_layers` | `4` | Number of ESM-2 layers (from the end) to average attention over |
+| Key | Default | Options | Description |
+|-----|---------|---------|-------------|
+| `motifs.enabled` | `false` | `true`, `false` | Enable the motif attention scoring step |
+| `motifs.motif_list` | `[]` | List of strings | List of motif strings to score (e.g., `["HPEVY", "HPEVF"]`) |
+| `motifs.attention_layers` | `4` | Positive integer | Number of ESM-2 layers (from the end) to average attention over |
+| `motifs.use_ha` | `false` | `true`, `false` | Compute HA scores alongside motif attention. Requires `ha.enabled: true` |
 
 ### `discover` Section
 
-| Key | Default | Description |
-|-----|---------|-------------|
-| `discover.enabled` | `false` | Enable the motif discovery step |
-| `discover.standard_clade` | `null` | Reference clade ID/name for manual pairwise mode. `null` = 1-vs-all mode |
-| `discover.novel_clade` | `null` | Focal clade ID/name for manual pairwise mode. `null` = 1-vs-all mode |
-| `discover.kmer_size` | `5` | Length of k-mers to extract at attention peaks |
-| `discover.top_n_peaks` | `20` | Number of top attention delta peaks to report |
-| `discover.attention_layers` | `4` | Number of ESM-2 layers to average attention over |
-| `discover.use_ha` | `false` | Enable HA-enrichment analysis alongside attention profiling |
-| `discover.ha_window` | `9` | Sliding window size for HA delta smoothing |
-| `discover.ha_delta_min` | `0.2` | Minimum smoothed HA delta to call an HA hub |
-| `discover.ha_gap_frac_max` | `0.6` | Maximum gap fraction to retain an HA hub |
+| Key | Default | Options | Description |
+|-----|---------|---------|-------------|
+| `discover.enabled` | `false` | `true`, `false` | Enable the motif discovery step |
+| `discover.standard_clade` | `null` | Clade ID/name or `null` | Reference clade for manual pairwise mode. `null` = 1-vs-all mode |
+| `discover.novel_clade` | `null` | Clade ID/name or `null` | Focal clade for manual pairwise mode. `null` = 1-vs-all mode |
+| `discover.kmer_size` | `5` | Positive integer | Length of k-mers to extract at attention peaks |
+| `discover.top_n_peaks` | `20` | Positive integer | Number of top attention delta peaks to report |
+| `discover.attention_layers` | `4` | Positive integer | Number of ESM-2 layers to average attention over |
+| `discover.use_ha` | `false` | `true`, `false` | Enable HA-enrichment analysis alongside attention profiling |
+| `discover.ha_window` | `9` | Positive odd integer | Sliding window size for HA delta smoothing |
+| `discover.ha_delta_min` | `0.2` | 0.0–1.0 | Minimum smoothed HA delta to call an HA hub |
+| `discover.ha_gap_frac_max` | `0.6` | 0.0–1.0 | Maximum gap fraction to retain an HA hub |
+
+### `discover.candidates` Subsection
+
+| Key | Default | Options | Description |
+|-----|---------|---------|-------------|
+| `candidates.enabled` | `true` | `true`, `false` | Enable candidate residue scoring. **Enabled by default.** |
+| `candidates.min_delta_ha` | `0.1` | 0.0–1.0 | Minimum HA delta to pass the gating filter |
+| `candidates.min_cons_frac` | `0.6` | 0.0–1.0 | Minimum consensus fraction for AA shift detection |
+| `candidates.max_gap_frac` | `0.6` | 0.0–1.0 | Maximum allowed gap fraction at a column |
+| `candidates.w_delta_ha` | `1.0` | ≥ 0 | Weight for HA delta component in the composite score |
+| `candidates.w_aa_shift` | `1.0` | ≥ 0 | Weight for amino acid shift strength component |
+| `candidates.w_js` | `0.5` | ≥ 0 | Weight for Jensen-Shannon divergence component |
+| `candidates.top_n` | `200` | Positive integer | Maximum number of candidate residues to report per clade |
 
 ---
 
@@ -378,5 +505,10 @@ Imagine studying **cytochrome c oxidase (CcO)** across Asgard archaea:
    - Cluster 1 (novel): Discovers `HPEVF` as a top-ranked k-mer — this clade has higher attention at a **phenylalanine variant** position
    - This suggests a **phenylalanine substitution** at the active site that may alter oxygen binding affinity
 7. **HA enrichment** (optional): With `use_ha: true`, HA hubs in the MSA alignment reveal that the novel clade has elevated structural attention in a 7-residue region spanning the active site, with q-value < 0.01
+8. **Candidate residue scoring** (automatic): The candidates output pinpoints the exact MSA column where:
+   - `delta_ha = 0.45` (focal clade has 45% more HA sites here)
+   - `aa_shift = 1` (consensus changes from Y → F between clades)
+   - `js_div = 0.82` (distributions are highly divergent)
+   - `candidate_score = 1.86` (top-ranked column for this clade)
 
-This workflow transforms a computational observation (UMAP clusters) into a **testable biochemical hypothesis** (active site variant with altered function).
+This workflow transforms a computational observation (UMAP clusters) into a **testable biochemical hypothesis** (active site variant with altered function), with quantitative support from three independent signals.

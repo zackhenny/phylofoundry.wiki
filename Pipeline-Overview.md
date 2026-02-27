@@ -205,7 +205,9 @@ The `--force` flag can be applied to specific step ranges using `--start_at` and
 │   └── HMM_NAME.ha_sites.tsv     # Per-residue HA scores and calls
 ├── discover/                       # HA enrichment results (if discover.use_ha)
 │   ├── HMM_NAME.ha_enrichment.tsv # Per-column HA enrichment by clade
-│   └── HMM_NAME.ha_hubs.tsv      # Called HA hubs
+│   ├── HMM_NAME.ha_hubs.tsv      # Called HA hubs
+│   ├── HMM_NAME.candidate_residues.tsv # Per-column composite candidate scores
+│   └── HMM_NAME.candidate_regions.tsv  # Merged contiguous candidate regions
 ├── synteny/                        # Synteny analysis
 │   └── HMM_NAME/
 │       └── synteny.HMM_NAME.html  # Interactive clinker synteny visualization
