@@ -331,3 +331,53 @@ Solutions:
 - Reduce `attention_layers` from 4 to 2 (fewer layers = less memory)
 - Fall back to CPU (`device: cpu`) — slower but unlimited memory
 
+### Q: What does `1-vs-all` motif discovery mean? Do I still need to specify `standard_clade` and `novel_clade`?
+
+**A:** By default (when both `standard_clade` and `novel_clade` are `null`), PhyloFoundry uses **1-vs-all** mode: it iterates over every HDBSCAN cluster and every auto-detected clade, comparing each one against all other sequences combined. This is fully automated and does not require any user input.
+
+If you want to compare only **two specific clades**, you can set both `standard_clade` and `novel_clade` to the desired cluster IDs or clade names.
+
+---
+
+## Curate
+
+### Q: When should I enable the curate step? Is it safe?
+
+**A:** Enable curation when you're working with large datasets (especially MAGs) that may contain contaminated or misassembled genomes. The curate step is **non-destructive** — it backs up all original files (trees, FASTAs, alignments) as `*.raw.*` copies before applying any modifications. You can always restore the originals.
+
+### Q: TreeShrink failed for some HMMs. Is this a problem?
+
+**A:** TreeShrink may fail silently for very small trees (fewer than 4 tips). A warning is printed to stderr and the step is skipped for that HMM. This is not a problem — the original tree is preserved unchanged.
+
+### Q: The ESM filter removed too many sequences. What can I adjust?
+
+**A:** The ESM filter uses DBSCAN with ε=0.3 and cosine distance. This threshold is empirically tuned for ESM-2 embeddings. If it is too aggressive, disable it with `"use_esm_filter": false` and rely only on TreeShrink. Alternatively, inspect the UMAP plots from the embed step to check whether the removed sequences are genuinely outliers.
+
+---
+
+## High-Attention (HA) Sites
+
+### Q: What does an HA site represent biologically?
+
+**A:** HA sites are positions where ESM-2's self-attention mechanism directs a disproportionate amount of attention to a particular residue. Biologically, these tend to correspond to **structurally central positions** — catalytic residues, metal-binding sites, core hydrophobic contacts, and allosteric nodes. Think of HA sites as positions that the entire protein "pays attention to."
+
+### Q: Which layer range should I use for HA analysis?
+
+**A:** The default `"middle"` mode (middle third of layers, ~layers 11–22 for 33-layer ESM-2) is recommended. Early layers capture short-range patterns while late layers encode highly abstract functional information. The middle third captures structural contacts most reliably. If you want fine-grained control, use `"range"` mode with explicit `layer_start`/`layer_end`.
+
+---
+
+## Clade-Aware Analysis
+
+### Q: How does auto clade detection work? Which method should I choose?
+
+**A:** PhyloFoundry supports three auto-detection methods via `post.detect_clades_method`:
+
+1. **`taxonomy`** — Groups tips by GTDB taxonomic rank. Best when you have GTDB annotations and want taxonomic-level comparisons.
+2. **`treecluster`** — Identifies clades from tree branch lengths alone (no external data needed). Best for quick phylogenetic clustering.
+3. **`tree_embed`** — Combines tree topology with ESM-2 embeddings to find clades that are both monophyletic and functionally divergent. Most sophisticated but requires the embed step.
+
+### Q: How do I enable clade-aware HyPhy analysis?
+
+**A:** Set `hyphy.use_detected_clades: true` (which is the default) and make sure the `post` step has run with a `detect_clades_method` or you provide a manual `clades_tsv`. PhyloFoundry will automatically label tree branches for RELAX, aBSREL, and MEME tests based on the detected clades. Each clade is tested independently against the rest of the tree.
+

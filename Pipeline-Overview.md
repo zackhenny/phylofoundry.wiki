@@ -34,37 +34,40 @@ Inputs: Proteomes (.faa) + HMM Profiles (.hmm)
 │  (if enabled)      │   │  Align → Trim → IQ-TREE     │
 │  ESM2 embeddings   │   │  + ASR (.state files)        │
 │  PCA + UMAP plots  │   └──────────────┬───────────────┘
-│  HDBSCAN clusters  │                │
-└────────────────────┘      ┌─────────┴───────────────┐
-                             │                          │
-                             ▼                          ▼
-              ┌─────────────────────┐   ┌────────────────────┐
-              │  ASR Parsing           │   │  STEP 6: post      │
-              │  Parse .state files     │   │  Conservation      │
-              │  → ancestral_nodes.fasta│   │  KL divergence     │
-              └──────────┬───────────┘   └────────────────────┘
-                         │
-                         ▼
-              ┌─────────────────────┐   ┌────────────────────┐
-              │  Combined Embedding    │   │  STEP 7: synteny   │
-              │  Modern + ancestral    │   │  Gene neighborhoods │
-              │  in UMAP space         │   │  pyGenomeViz plots  │
-              └──────────┬───────────┘   └────────────────────┘
-                         │
-              ┌──────────┴───────────┐
-              │                        │
-              ▼                        ▼
-┌─────────────────────┐   ┌─────────────────────┐
-│  STEP 8: codon        │   │  STEP 10: motifs       │
-│  PAL2NAL codon align  │   │  ESM-2 attention       │
-│  (stop codon fix)     │   │  at known motifs       │
-└──────────┬──────────┘   └─────────────────────┘
-             │
-             ▼                 ┌─────────────────────┐
-┌─────────────────────┐   │  STEP 11: discover    │
-│  STEP 9: hyphy        │   │  Comparative attn     │
-│  RELAX, aBSREL, MEME  │   │  delta between clades  │
-└─────────────────────┘   └─────────────────────┘
+│  HDBSCAN clusters  │                  │
+└────────────────────┘                  ▼
+                        ┌──────────────────────────────┐
+                        │  STEP 6: curate (if enabled)  │
+                        │  TreeShrink outlier detection  │
+                        │  ESM DBSCAN embedding filter   │
+                        └───────────────┬──────────────┘
+                                        │
+                     ┌──────────────────┴──────────────┐
+                     │                                  │
+                     ▼                                  ▼
+       ┌──────────────────────┐          ┌──────────────────────┐
+       │  STEP 7: post         │          │  STEP 8: synteny     │
+       │  Conservation         │          │  Gene neighborhoods  │
+       │  KL divergence        │          │  clinker/pyGV plots  │
+       │  Auto clade detection │          └──────────────────────┘
+       │  MRCA validation      │
+       └──────────┬───────────┘
+                  │
+    ┌─────────────┼──────────────┐
+    │             │              │
+    ▼             ▼              ▼
+┌─────────┐  ┌─────────────┐  ┌────────────────┐
+│ STEP 9: │  │ STEP 11:    │  │ STEP 12:       │
+│ codon   │  │ score_motifs│  │ discover_motifs│
+│ PAL2NAL │  │ ESM-2 attn  │  │ 1-vs-all attn  │
+└────┬────┘  │ at motifs   │  │ delta + HA     │
+     │       └─────────────┘  └────────────────┘
+     ▼
+┌─────────────────────┐
+│  STEP 10: hyphy      │
+│  RELAX, aBSREL, MEME │
+│  (clade-aware)       │
+└─────────────────────┘
 ```
 
 ---
@@ -78,14 +81,13 @@ Inputs: Proteomes (.faa) + HMM Profiles (.hmm)
 | `extract` | `hmmer` | No |
 | `embed` | `extract` | Yes (`embeddings.enabled: true`) |
 | `phylo` | `extract` | No |
-| `ASR parsing` | `phylo` | No |
-| `Combined embed` | `ASR parsing`, `embed` | No |
-| `post` | `phylo` | Yes (`post.enabled: true`) |
+| `curate` | `phylo`, optionally `embed` | Yes (`curate.enabled: true`) |
+| `post` | `phylo` (or `curate`) | Yes (`post.enabled: true`) |
 | `synteny` | `hmmer`, `phylo` | Yes (`synteny.enabled: true`) |
 | `codon` | `phylo`, CDS inputs | Yes (`codon.enabled: true`) |
-| `hyphy` | `codon` | Yes (`hyphy.enabled: true`) |
-| `motifs` | `extract` | Yes (`motifs.enabled: true` or `--motifs`) |
-| `discover` | `Combined embed` | Yes (`discover.enabled: true`) |
+| `hyphy` | `codon`, optionally `post` (for clade labels) | Yes (`hyphy.enabled: true`) |
+| `score_motifs` | `extract`, ESM-2 model | Yes (`motifs.enabled: true` or `--motifs`) |
+| `discover_motifs` | `embed` (for clade assignments), ESM-2 model | Yes (`discover.enabled: true`) |
 
 ---
 
@@ -173,8 +175,9 @@ The `--force` flag can be applied to specific step ranges using `--start_at` and
 ├── hmmsearch_tbl/                  # Per-HMM domtblout files (if keep_tbl=true)
 │   └── HMM_NAME_combined.tbl
 ├── fasta_per_hmm/                  # Per-HMM extracted sequences
-│   └── HMM_NAME.faa
-├── alignments_hmm/                 # Raw alignments
+│   ├── HMM_NAME.faa
+│   └── HMM_NAME.ancestral_nodes.fasta  # ASR reconstructed ancestors
+├── alignments/                     # Raw alignments
 │   ├── HMM_NAME.afa                # From hmmalign (Stockholm→AFA)
 │   ├── HMM_NAME.sto                # Stockholm format from hmmalign
 │   └── HMM_NAME.mafft.fasta       # From MAFFT (if mafft=true)
@@ -182,6 +185,7 @@ The `--force` flag can be applied to specific step ranges using `--start_at` and
 │   └── HMM_NAME.clipkit.faa
 ├── trees_iqtree/                   # Phylogenetic trees
 │   ├── HMM_NAME.treefile           # Newick tree (best ML tree)
+│   ├── HMM_NAME.raw.treefile       # Pre-curation backup (if curate ran)
 │   ├── HMM_NAME.iqtree             # Full IQ-TREE log + model info
 │   ├── HMM_NAME.log                # IQ-TREE run log
 │   └── HMM_NAME.state              # Marginal ancestral states (if ASR enabled)
@@ -197,11 +201,14 @@ The `--force` flag can be applied to specific step ranges using `--start_at` and
 │   ├── combined_with_ancestors.embeddings.npy  # Combined modern+ancestral embeddings
 │   ├── combined_with_ancestors.umap.png        # Combined UMAP (● modern, ▲ ancestral)
 │   └── combined_with_ancestors.umap.clustered.png  # Combined UMAP by HDBSCAN cluster
+├── attention/                      # HA site analysis (if ha.enabled)
+│   └── HMM_NAME.ha_sites.tsv     # Per-residue HA scores and calls
+├── discover/                       # HA enrichment results (if discover.use_ha)
+│   ├── HMM_NAME.ha_enrichment.tsv # Per-column HA enrichment by clade
+│   └── HMM_NAME.ha_hubs.tsv      # Called HA hubs
 ├── synteny/                        # Synteny analysis
 │   └── HMM_NAME/
-│       ├── synteny.HMM_NAME.pdf   # Synteny visualization
-│       ├── neighborhood_proteins.faa  # All neighborhood protein sequences
-│       └── gene_similarity.tsv    # DIAMOND all-vs-all hits
+│       └── synteny.HMM_NAME.html  # Interactive clinker synteny visualization
 ├── codon_alignments/               # Codon-aware alignments
 │   ├── HMM_NAME.cds.fna            # Nucleotide CDS subset
 │   └── HMM_NAME.codon.fasta       # PAL2NAL codon alignment
@@ -212,12 +219,15 @@ The `--force` flag can be applied to specific step ranges using `--start_at` and
     ├── hmmscan_hits.filtered.tsv   # All filtered hmmscan hits
     ├── hmmsearch_hits.filtered.tsv # All filtered hmmsearch hits
     ├── resolved_config.json        # Exact config used (provenance)
-    ├── hyphy/                      # Selection test results
-    │   └── HMM_NAME.RELAX.json
-    ├── ancestral_nodes.fasta       # Ancestral sequences from ASR parsing
-    ├── motif_attention_scores.tsv  # ESM-2 attention at user motifs
-    ├── discovered_motifs.tsv       # Novel k-mers from comparative attention
     ├── clade_assignment.tsv        # HDBSCAN cluster assignments (from embed step)
+    ├── detected_clades.tsv         # Auto-detected clades (from post step)
+    ├── ha_summary.tsv              # HA site summary per sequence (if ha.enabled)
+    ├── motif_attention_scores.tsv  # ESM-2 attention at user motifs
+    ├── discovered_motifs.tsv       # Novel k-mers from 1-vs-all attention
+    ├── hyphy/                      # Selection test results
+    │   ├── HMM_NAME.RELAX.json
+    │   ├── HMM_NAME.aBSREL.json
+    │   └── HMM_NAME.MEME.json
     └── post_scikitbio/             # Post-processing metrics
         ├── conservation.tsv        # Per-site conservation scores
         ├── kl_divergence.tsv       # Per-site KL divergence between clades

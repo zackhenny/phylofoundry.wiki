@@ -221,9 +221,15 @@ Or in `config.json`:
 
 While motif scoring requires **known motifs**, motif discovery identifies **novel structural hubs** by comparing attention patterns between HDBSCAN clades. The key principle:
 
-> If a group of proteins (e.g., a novel clade) has consistently high attention at certain positions that the reference clade does not, those positions likely encode structural or functional features that are **unique to the novel group**.
+> If a group of proteins (e.g., a novel clade) has consistently high attention at certain positions that the reference group does not, those positions likely encode structural or functional features that are **unique to the novel group**.
 
 This is analogous to **differential gene expression analysis** but applied to ESM-2 attention weights instead of RNA-seq read counts.
+
+### Discovery Modes
+
+**Default: 1-vs-All** — When `standard_clade` and `novel_clade` are both `null`, PhyloFoundry iterates over every HDBSCAN cluster (and any auto-detected clades from `detected_clades.tsv`). For each focal clade, it compares the attention profiles against **all other sequences combined**. This provides a fully automated, unbiased survey of all available clades.
+
+**Manual: Pairwise** — When both `standard_clade` and `novel_clade` are specified, PhyloFoundry compares only those two clades. Use this when you have a specific hypothesis about which groups to compare.
 
 ### The Discovery Algorithm
 
@@ -301,6 +307,21 @@ These candidates should be validated by:
 
 ---
 
+## HA-Enrichment Integration
+
+When `ha.enabled: true` and `discover.use_ha: true`, the discover step additionally performs **alignment-aware HA enrichment analysis** (see [HA Site Analysis](Step-HA-Sites) for full details). This analysis:
+
+1. Maps per-sequence HA sites to MSA columns
+2. Computes per-column HA fraction for each clade vs. all others
+3. Uses Fisher's exact test with BH FDR correction for significance
+4. Calls contiguous HA-enriched "hubs" using a sliding window
+
+Output files are written to `discover/<HMM>.ha_enrichment.tsv` and `discover/<HMM>.ha_hubs.tsv`.
+
+> **Important**: HA analysis requires `embeddings.write_full_vectors: true` to be set.
+
+---
+
 ## Configuration Reference (New Sections)
 
 ### `motifs` Section
@@ -316,11 +337,15 @@ These candidates should be validated by:
 | Key | Default | Description |
 |-----|---------|-------------|
 | `discover.enabled` | `false` | Enable the motif discovery step |
-| `discover.standard_clade` | `null` | HDBSCAN cluster ID for the reference (standard) clade |
-| `discover.novel_clade` | `null` | HDBSCAN cluster ID for the novel (comparison) clade |
+| `discover.standard_clade` | `null` | Reference clade ID/name for manual pairwise mode. `null` = 1-vs-all mode |
+| `discover.novel_clade` | `null` | Focal clade ID/name for manual pairwise mode. `null` = 1-vs-all mode |
 | `discover.kmer_size` | `5` | Length of k-mers to extract at attention peaks |
 | `discover.top_n_peaks` | `20` | Number of top attention delta peaks to report |
 | `discover.attention_layers` | `4` | Number of ESM-2 layers to average attention over |
+| `discover.use_ha` | `false` | Enable HA-enrichment analysis alongside attention profiling |
+| `discover.ha_window` | `9` | Sliding window size for HA delta smoothing |
+| `discover.ha_delta_min` | `0.2` | Minimum smoothed HA delta to call an HA hub |
+| `discover.ha_gap_frac_max` | `0.6` | Maximum gap fraction to retain an HA hub |
 
 ---
 
@@ -348,8 +373,10 @@ Imagine studying **cytochrome c oxidase (CcO)** across Asgard archaea:
 3. **ASR parsing**: Ancestral sequences are reconstructed from the phylogenetic tree
 4. **Combined embedding**: Modern + ancestral proteins plotted together — ancestral sequences cluster between the two modern groups
 5. **Motif scoring**: Score `HPEVY` (the canonical binuclear center motif) — novel clade scores lower at `HPEVY`
-6. **Motif discovery**: Compare cluster 0 (canonical) vs. cluster 1 (novel):
-   - Discovers `HPEVF` as a top-ranked k-mer (novel clade has higher attention at this variant)
+6. **1-vs-all motif discovery**: Each HDBSCAN cluster is compared against all others:
+   - Cluster 0 (standard): No novel peaks — attention profile matches the canonical pattern
+   - Cluster 1 (novel): Discovers `HPEVF` as a top-ranked k-mer — this clade has higher attention at a **phenylalanine variant** position
    - This suggests a **phenylalanine substitution** at the active site that may alter oxygen binding affinity
+7. **HA enrichment** (optional): With `use_ha: true`, HA hubs in the MSA alignment reveal that the novel clade has elevated structural attention in a 7-residue region spanning the active site, with q-value < 0.01
 
 This workflow transforms a computational observation (UMAP clusters) into a **testable biochemical hypothesis** (active site variant with altered function).

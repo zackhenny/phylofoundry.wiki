@@ -185,7 +185,97 @@ If a protein family has experienced **lateral gene transfer (LGT)**, sequences f
 
 ---
 
-## Usage Example
+## Auto Clade Detection
+
+If a user-provided `clades_tsv` is not available, PhyloFoundry can **automatically detect clades** for KL divergence and downstream clade-aware analyses using one of three methods.
+
+### Method 1: `taxonomy`
+
+Groups tree tips by **GTDB taxonomic rank**. This requires either `inputs.gtdb_dir` or `inputs.taxonomy_file` to be set.
+
+```json
+"post": {
+    "enabled": true,
+    "detect_clades_method": "taxonomy",
+    "taxonomy_clade_level": "genus"
+}
+```
+
+Available levels: `species`, `genus`, `family`, `order`, `class`, `phylum`, `domain`.
+
+This method is best when you have GTDB classifications and want to compare amino acid variation at taxonomic boundaries.
+
+### Method 2: `treecluster`
+
+Uses **TreeCluster** to identify clades based on phylogenetic branch-length distance thresholds. Does not require any external data — only the phylogenetic tree is needed.
+
+```json
+"post": {
+    "enabled": true,
+    "detect_clades_method": "treecluster",
+    "treecluster_threshold": 0.045,
+    "treecluster_method": "max_clade"
+}
+```
+
+TreeCluster methods:
+- `max_clade`: Maximum within-clade pairwise distance ≤ threshold
+- `avg_clade`: Average within-clade distance ≤ threshold  
+- `single_linkage_clade`: Minimum inter-clade distance > threshold
+
+The `treecluster_threshold` controls granularity — smaller values produce more (smaller) clades, larger values produce fewer (larger) clades.
+
+> **Citation**: Balaban M et al. (2019). TreeCluster: Clustering biological sequences using phylogenetic trees. *PLoS ONE*, 14(8): e0221068.
+
+### Method 3: `tree_embed`
+
+The most sophisticated method — combines **phylogenetic tree topology** with **ESM-2 embedding distances** to identify clades that are both monophyletic and functionally coherent.
+
+```json
+"post": {
+    "enabled": true,
+    "detect_clades_method": "tree_embed",
+    "embedtree_support_min": 80,
+    "embedtree_min_size": 5,
+    "embedtree_max_size": 5000,
+    "embedtree_top_k": 10,
+    "embedtree_pcs": 10,
+    "embedtree_distance": "euclidean",
+    "embedtree_require_monophyly": true
+}
+```
+
+This method:
+1. Traverses internal nodes of the phylogenetic tree
+2. For each node with bootstrap support ≥ `embedtree_support_min` and clade size within `[min_size, max_size]`:
+   - Extracts the ESM-2 PCA embeddings for all tips in the clade
+   - Computes the mean intra-clade embedding distance
+   - Computes the mean inter-clade distance (clade vs. rest)
+   - Scores clades by how embedding-divergent they are from the background
+3. Returns the top-k most divergent, non-overlapping clades
+
+This method requires the `embed` step to have been completed.
+
+### Output: `summary/detected_clades.tsv`
+
+All detection methods write results to `detected_clades.tsv`:
+
+| Column | Description |
+|--------|-------------|
+| `clade_name` | Auto-generated clade label |
+| `tip` | Tree tip name (genome\|protein format) |
+| `method` | Detection method used |
+| `hmm` | HMM family |
+
+This file can be used by downstream steps:
+- **HyPhy**: Automatically labels tree branches for clade-aware selection tests (when `hyphy.use_detected_clades: true`)
+- **Discover**: Used alongside HDBSCAN clusters for 1-vs-all motif discovery
+
+---
+
+## Usage Examples
+
+### Manual clades with KL divergence
 
 In `config.json`, enable post-processing with KL divergence:
 
@@ -209,3 +299,27 @@ anaerobic	GCA_000099.faa|prot0003
 ```
 
 **Tip labels must exactly match what appears in the tree file tip labels.**
+
+### Auto clade detection with taxonomy
+
+```json
+"post": {
+    "enabled": true,
+    "compute_conservation": true,
+    "compute_kl": true,
+    "detect_clades_method": "taxonomy",
+    "taxonomy_clade_level": "class"
+}
+```
+
+### Running post independently
+
+```bash
+# Run only the post step
+phylofoundry --config config.json --workflow.start_at post --workflow.stop_after post
+
+# Force re-run post with different clade detection
+phylofoundry --config config.json --workflow.start_at post --workflow.stop_after post --workflow.force true
+```
+
+**Prerequisites**: The `phylo` step must have completed (trees and alignments). For `tree_embed`, the `embed` step must also have run.
